@@ -10,7 +10,7 @@ import cors from "cors";
 import helmet from "helmet";
 import compression from "compression";
 import cookieParser from "cookie-parser";
-import rateLimit from "express-rate-limit";
+import { planAwareLimiter } from "./middleware/planAwareLimit.js";
 import authRouter from "./routes/auth.js";
 import oauthRouter from "./routes/oauth.js";
 import packagesRouter from "./routes/packages.js";
@@ -96,15 +96,12 @@ app.use(express.json({ limit: "2mb" }));
 
 // Broad safety net against abuse/scraping; auth routes layer a tighter
 // limiter of their own on top of this.
-app.use(
-  "/api",
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 600,
-    standardHeaders: true,
-    legacyHeaders: false,
-  })
-);
+// Plan-aware: reads the plan claim off the access token (no DB round-trip)
+// to give Pro/Enterprise users a higher ceiling than Free — a fairness
+// decision, not a security control (falls back to the Free ceiling for
+// anonymous/invalid tokens rather than rejecting the request). See
+// middleware/planAwareLimit.js for the full rationale.
+app.use("/api", planAwareLimiter);
 
 // Serves uploaded avatars (server/uploads/avatars/<file>.webp, see
 // services/auth/avatars.js) — the only persisted-to-disk user content in

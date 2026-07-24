@@ -33,7 +33,7 @@
             v-if="!session.isCurrent"
             :disabled="revokingId === session.sessionId"
             class="shrink-0 text-xs font-semibold text-danger hover:underline disabled:opacity-40"
-            @click="doRevoke(session.sessionId)"
+            @click="confirmRevokeSession = session"
           >
             {{ revokingId === session.sessionId ? t("settings.sessions.revoking") : t("settings.sessions.revoke") }}
           </button>
@@ -45,7 +45,7 @@
           v-if="sessions.length > 1"
           :disabled="revokingOthers"
           class="inline-flex items-center gap-2 rounded-xl border-2 border-slate-200 dark:border-border-dark px-4 py-2 text-sm font-semibold hover:border-slate-300 disabled:opacity-40 transition"
-          @click="doRevokeOthers"
+          @click="confirmRevokeOthersOpen = true"
         >
           <ArrowPathIcon v-if="revokingOthers" class="w-4 h-4 animate-spin" />
           {{ revokingOthers ? t("settings.sessions.revoking") : t("settings.sessions.revokeOthers") }}
@@ -58,6 +58,28 @@
         </button>
       </div>
     </template>
+
+    <Modal
+      :open="!!confirmRevokeSession"
+      :title="t('settings.sessions.revokeConfirmTitle')"
+      :confirm-label="revokingId ? t('settings.sessions.revoking') : t('settings.sessions.revoke')"
+      :loading="!!revokingId"
+      @close="confirmRevokeSession = null"
+      @confirm="doRevoke"
+    >
+      {{ t("settings.sessions.revokeConfirmBody") }}
+    </Modal>
+
+    <Modal
+      :open="confirmRevokeOthersOpen"
+      :title="t('settings.sessions.revokeOthersConfirmTitle')"
+      :confirm-label="revokingOthers ? t('settings.sessions.revoking') : t('settings.sessions.revokeOthers')"
+      :loading="revokingOthers"
+      @close="confirmRevokeOthersOpen = false"
+      @confirm="doRevokeOthers"
+    >
+      {{ t("settings.sessions.revokeOthersConfirmBody") }}
+    </Modal>
 
     <Modal
       :open="confirmRevokeAllOpen"
@@ -91,7 +113,9 @@ const { t, lang } = useI18n();
 const sessions = ref([]);
 const loading = ref(false);
 const revokingId = ref(null);
+const confirmRevokeSession = ref(null);
 const revokingOthers = ref(false);
+const confirmRevokeOthersOpen = ref(false);
 const confirmRevokeAllOpen = ref(false);
 const revokingAll = ref(false);
 
@@ -122,7 +146,9 @@ async function load() {
   }
 }
 
-async function doRevoke(sessionId) {
+async function doRevoke() {
+  const sessionId = confirmRevokeSession.value?.sessionId;
+  if (!sessionId) return;
   revokingId.value = sessionId;
   try {
     await api.revokeSession(sessionId);
@@ -131,6 +157,7 @@ async function doRevoke(sessionId) {
     reportApiError(e);
   } finally {
     revokingId.value = null;
+    confirmRevokeSession.value = null;
   }
 }
 
@@ -144,6 +171,7 @@ async function doRevokeOthers() {
     reportApiError(e);
   } finally {
     revokingOthers.value = false;
+    confirmRevokeOthersOpen.value = false;
   }
 }
 

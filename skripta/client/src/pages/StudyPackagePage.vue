@@ -27,7 +27,7 @@
       <button
         :disabled="retrying || deleting"
         class="inline-flex items-center gap-2 rounded-xl border-2 border-danger/30 text-danger px-5 py-2.5 text-sm font-semibold hover:bg-danger/10 disabled:opacity-50 disabled:cursor-not-allowed transition"
-        @click="remove"
+        @click="confirmDelete = true"
       >
         <TrashIcon class="w-4 h-4" :class="deleting ? 'animate-spin' : ''" /> {{ t("common.delete") }}
       </button>
@@ -479,17 +479,23 @@
           </div>
       </div>
     </div>
-
-    <Modal
-      :open="confirmDelete"
-      :title="t('studyPackage.deleteModal.title')"
-      :confirm-label="t('common.delete')"
-      @close="confirmDelete = false"
-      @confirm="remove"
-    >
-      {{ t("common.cannotBeUndone") }}
-    </Modal>
   </div>
+
+  <!-- Outside the loading/error/failed/generating/completed v-if chain
+       (deliberately, not nested in the "completed" branch above) so both
+       the completed-view delete button and the failed-generation view's
+       delete button (line ~30, a separate mutually-exclusive branch) can
+       share this one confirmation instead of each needing its own. -->
+  <Modal
+    v-if="pkg"
+    :open="confirmDelete"
+    :title="t('studyPackage.deleteModal.title')"
+    :confirm-label="t('common.delete')"
+    @close="confirmDelete = false"
+    @confirm="remove"
+  >
+    {{ t("common.cannotBeUndone") }}
+  </Modal>
 </template>
 
 <script setup>

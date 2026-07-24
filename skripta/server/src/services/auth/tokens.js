@@ -24,8 +24,16 @@ function pepper() {
   return secret;
 }
 
-export function signAccessToken(userId) {
-  return jwt.sign({ sub: String(userId) }, accessSecret(), { expiresIn: ACCESS_TOKEN_TTL });
+// `plan` is included purely as a fairness hint for the global rate limiter
+// (middleware/planAwareLimit.js) to pick a per-tier ceiling without a DB
+// round-trip on every single request — it is NOT a source of truth for
+// anything security- or billing-relevant. requireAuth (middleware/auth.js)
+// never reads this claim; it always re-fetches the user's real plan from
+// MongoDB on every request. A stale claim (the token is good for 15
+// minutes) only ever makes the rate limiter briefly too generous or too
+// strict for one user, never a permissions or billing decision.
+export function signAccessToken(userId, plan) {
+  return jwt.sign({ sub: String(userId), plan }, accessSecret(), { expiresIn: ACCESS_TOKEN_TTL });
 }
 
 export function verifyAccessToken(token) {

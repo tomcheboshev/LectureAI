@@ -81,7 +81,7 @@ function sanitizeUser(user) {
 // tokens through the exact same path as password-based login — one
 // issuance seam, not a parallel one for social login.
 export async function issueTokens(res, user, req, { rememberMe = true } = {}) {
-  const accessToken = signAccessToken(user._id);
+  const accessToken = signAccessToken(user._id, user.plan);
   const refreshToken = generateOpaqueToken();
   const ttlMs = rememberMe ? REFRESH_TOKEN_TTL_MS : REFRESH_TOKEN_TTL_MS_SHORT;
   const { device, browser, os } = parseUserAgent(req.headers["user-agent"]);

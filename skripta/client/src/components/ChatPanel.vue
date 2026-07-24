@@ -7,7 +7,7 @@
         </span>
         {{ t("chatPanel.title") }}
       </div>
-      <button v-if="messages.length" class="text-xs font-medium text-slate-400 hover:text-danger transition" @click="clearChat">{{ t("chatPanel.clearChat") }}</button>
+      <button v-if="messages.length" class="text-xs font-medium text-slate-400 hover:text-danger transition" @click="confirmClearOpen = true">{{ t("chatPanel.clearChat") }}</button>
     </div>
 
     <div ref="scrollEl" class="flex-1 overflow-y-auto px-4 py-5 flex flex-col gap-5" @click="onMessageAreaClick">
@@ -71,6 +71,16 @@
         <PaperAirplaneIcon class="w-5 h-5" />
       </button>
     </form>
+
+    <Modal
+      :open="confirmClearOpen"
+      :title="t('chatPanel.clearChatConfirmTitle')"
+      :confirm-label="t('chatPanel.clearChat')"
+      @close="confirmClearOpen = false"
+      @confirm="clearChat"
+    >
+      {{ t("chatPanel.clearChatConfirmBody") }}
+    </Modal>
   </div>
 </template>
 
@@ -84,6 +94,7 @@ import { reportApiError } from "../composables/useApiError.js";
 import { renderMarkdown } from "../composables/useMarkdown.js";
 import { useI18n } from "../composables/useI18n.js";
 import TypingIndicator from "./TypingIndicator.vue";
+import Modal from "./ui/Modal.vue";
 
 const props = defineProps({
   packageId: { type: String, required: true },
@@ -96,6 +107,7 @@ const messages = ref([]);
 const draft = ref("");
 const thinking = ref(false);
 const loadingHistory = ref(true);
+const confirmClearOpen = ref(false);
 const scrollEl = ref(null);
 
 // While a reply is being "typed out", we render a plain-text reveal instead
@@ -216,6 +228,7 @@ function onMessageAreaClick(e) {
 }
 
 async function clearChat() {
+  confirmClearOpen.value = false;
   const previous = messages.value;
   messages.value = [];
   try {

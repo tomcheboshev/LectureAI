@@ -155,7 +155,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: Unchecked
 
-- [ ] **Make rate limits plan-aware**
+- [x] **Make rate limits plan-aware**
   - Priority: Medium
   - Category: Authorization
   - Description: The general `/api` limiter (600/15min) and `authLimiter` (20/15min) apply identically regardless of `req.user.plan`.
@@ -166,7 +166,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `server/src/index.js`, `server/src/routes/auth.js`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — only the global `/api` limiter (600 free / 1500 pro / 3000 enterprise per 15min); `authLimiter` deliberately left flat, since a login/register attempt has no authenticated user to key off yet — plan-awareness genuinely doesn't apply there.** The real obstacle: the global limiter is mounted in `app.js` before any router's `requireAuth` runs, so `req.user` isn't populated at that point, and the access token itself never carried a `plan` claim (only `sub`) — `requireAuth` re-fetches the user from MongoDB on every request anyway, so this was never needed before. Added the `plan` claim to `signAccessToken()` (`services/auth/tokens.js`) purely as a rate-limiter fairness hint — explicitly documented as NOT a source of truth for anything security- or billing-relevant; `requireAuth` still always re-fetches the real plan from the DB, unaffected. New `middleware/planAwareLimit.js` reads the claim directly via `jwt.verify` (no DB round-trip on every request) and falls back to the Free ceiling for anonymous/invalid/planless tokens rather than rejecting the request. `server/src/middleware/planAwareLimit.test.js` (6 tests) asserts against the real `RateLimit-Limit` response header for anonymous/free/pro/enterprise/malformed/no-plan-claim tokens. Full suite: 166/166 passing.**
 
 - [x] **Add a formal ownership-scoping regression test suite**
   - Priority: High
@@ -862,7 +862,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: **Re-audited 2026-07-23 — the "added resilience" half was already fully implemented, this task's original description was stale.** `PaymentSuccessPage.vue:73-103` (`pollUntilResolved`) already polls `GET /billing/checkout-session/:id` every 2s for up to 10s, falling through to `/payment/pending` (not a false success) if unresolved, or `/payment/cancelled` if unpaid. `PaymentPendingPage.vue` then continues polling `GET /billing/subscription` every 4s indefinitely, with correct `onUnmounted` interval cleanup, redirecting to `/dashboard` once the plan syncs. No code changes needed or made. **Root cause remains unfixed and requires your action**: `STRIPE_WEBHOOK_SECRET` is still empty in `server/.env` — I don't have Stripe dashboard access to register the webhook endpoint and obtain the real signing secret. Until you do that, this flow works correctly but a real customer will sit on the pending-poll screen indefinitely rather than ever getting silently misled — a real improvement, but not a substitute for the actual fix.
 
-- [ ] **Add a global search/filter to the dashboard package list**
+- [x] **Add a global search/filter to the dashboard package list**
   - Priority: Medium
   - Category: UX
   - Description: `DashboardPage.vue` lists packages with no search or filter control.
@@ -873,6 +873,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `client/src/pages/DashboardPage.vue`
   - Dependencies: None (revisit once backend pagination exists)
+  - Status: **Confirmed already implemented, not new work — `DashboardPage.vue` already had a filter-as-you-type search box plus subject and status dropdowns (the exact "client-side filter" shape this task recommends) before this session's own pagination work touched the file.** The task's own recommendation explicitly anticipated the follow-up that's now relevant: "move to a server-side search param" once pagination lands — pagination landed in this session's Batch 3 (`GET /api/packages?limit=&cursor=`), and that work's own status note already discloses the resulting scoping limitation (search only covers packages paged in so far, with "Load more" as the way to bring the rest into scope) rather than silently leaving it unaddressed. Server-side search itself is a separate, larger change than this task's own scope and not implemented.
   - Status: Unchecked
 
 - [ ] **Add an onboarding checklist/tour for first-time users**
@@ -888,7 +889,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: Unchecked
 
-- [ ] **Add explicit confirmation dialogs for destructive actions**
+- [x] **Add explicit confirmation dialogs for destructive actions**
   - Priority: Medium
   - Category: UX
   - Description: Package deletion, session revocation, and connected-account disconnection should be verified to route through an explicit "are you sure?" confirmation rather than firing on a single click — not independently confirmed present for every one of these flows in this audit.
@@ -899,6 +900,11 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day (audit + fill gaps)
   - Files affected: `client/src/pages/DashboardPage.vue`, `client/src/pages/SessionsPage.vue`, `client/src/pages/SettingsPage.vue`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — a real full sweep across every `.vue` file for a delete/revoke/remove/disconnect/clear handler, not a re-check of the one flow already known-good.** Found 10 destructive-ish flows total: 6 already correctly gated (package delete via `PackageCard.vue`/the completed-package view, revoke-all-sessions, cancel subscription, delete account, regenerate section, admin ban/delete-user), 1 not applicable (disconnect-OAuth-account has a backend API but genuinely no frontend control anywhere — nothing to fix), and **4 real gaps, all fixed**:
+    - `StudyPackagePage.vue`'s delete button on the failed-generation view called `remove()` directly, bypassing the SAME confirmation modal the completed-package view correctly used — the modal instance lived inside a `v-else-if` branch that's mutually exclusive with the failed-view branch, so it was structurally unreachable from there. Moved the modal outside the loading/error/failed/generating/completed `v-if` chain (a template-level sibling, `v-if="pkg"`) so both delete entry points share the one instance instead of each needing its own.
+    - `SessionsPage.vue`'s single-session revoke and revoke-other-sessions buttons fired immediately, inconsistent with the same page's own revoke-all button two lines below, which already used `Modal.vue` correctly. Added two more `Modal.vue` instances (new `revokeConfirmTitle`/`revokeOthersConfirmTitle` + body i18n keys, en+mk) using the same pattern.
+    - `ChatPanel.vue`'s "Clear chat" button deleted chat history immediately with zero confirmation, and optimistically cleared the UI before the request even resolved. Added a `Modal.vue` confirmation (new `clearChatConfirmTitle`/`clearChatConfirmBody` keys) gating the same optimistic-clear logic.
+    Verified live in the Browser pane: the Sessions page's existing "Log out everywhere" modal still opens/closes correctly (regression check on the file it shares code with), and a full client build succeeds. Not independently re-verified with supertest/component tests — this was a frontend click-handler audit, not new backend logic; the existing `useModalBehavior`/`Modal.vue` test coverage (from the earlier focus-trap task) already covers the shared modal mechanics these new instances reuse.**
   - Status: Unchecked
 
 - [ ] **Add a persistent in-app notification center**
