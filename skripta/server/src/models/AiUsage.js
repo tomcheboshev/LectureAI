@@ -26,4 +26,11 @@ const AiUsageSchema = new Schema(
 
 AiUsageSchema.index({ owner: 1, createdAt: -1 });
 
+// Deliberately NOT TTL-indexed like ErrorLog — this has real long-term
+// analytics value (cost/usage history), so the right move is periodic
+// archival to cold storage, not deletion. Not implemented: that needs
+// object storage, which doesn't exist yet (see
+// docs/adr/0002-avatar-object-storage.md — the same gap, one level up).
+// Tracked as an open item in production_tasks.md's Database category.
+
 export default mongoose.model("AiUsage", AiUsageSchema);

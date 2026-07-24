@@ -975,7 +975,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `server/src/models/ErrorLog.js`, `server/src/models/AiUsage.js`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Partially completed 2026-07-24 — checkbox intentionally left unchecked, matching this document's convention for a task where only half of the recommended work is actually doable right now (see the "database backup strategy"/"environment separation" entries for the same pattern).** `ErrorLog` half done in full: replaced its plain `{createdAt: -1}` index with a TTL index (`{createdAt: 1}, {expireAfterSeconds: 90 days}`) — it still serves the same "recent errors" query the old index did, but entries now auto-expire instead of growing forever. New `server/src/models/ErrorLog.test.js` confirms the TTL index is actually registered with the right `expireAfterSeconds` value (a real, checkable assertion — TTL *expiry itself* isn't practically testable against `mongodb-memory-server`'s background TTL monitor within a test's timeframe, so the index registration is the right thing to assert). **`AiUsage` half NOT done, and not doable right now** — the recommendation is deliberately archival, not deletion (real long-term cost/usage-history value), which needs object storage to archive *to*; that's the exact same missing piece as ADR-0002 (ADR-0002 covers avatars, but the underlying gap — no object storage exists in this app at all — is identical). Added a code comment on `AiUsage.js` explaining the deferral rather than leaving it silently unaddressed. Full suite: 152/152 passing.**
 
 - [ ] **Adopt a formal database migration tool**
   - Priority: Medium
@@ -1844,7 +1844,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: The real Privacy Policy content (write together)
   - Status: **Completed 2026-07-24 (as internal documentation, not published legal copy) — added [`docs/gdpr-compliance.md`](../docs/gdpr-compliance.md), built by reading every Mongoose model in `server/src/models/` directly rather than guessing: a data-category/legal-basis table, a retention table (including honestly flagging the two real gaps — unbounded `ErrorLog`/`AiUsage` retention — rather than glossing over them), the sub-processor list (Stripe, OpenRouter, Resend, MongoDB, and an explicit "hosting provider: not yet decided" line matching this repo's actual deployment-config-free state), a data-subject-rights table distinguishing what's self-serve today (export, erasure, profile rectification) from what isn't (restrict/object), and an explicit "international transfers: not yet confirmed" open item since OpenRouter's downstream model provider/region isn't pinned anywhere in the codebase. The document opens with an explicit "not reviewed legal copy, not the Privacy Policy itself" disclaimer — deliberately not wired into `PrivacyPolicyPage.vue`, since that page's real content is still the separate Critical/Legal task pending actual legal counsel review, and publishing this technical document as-is in its place would misrepresent an engineering-authored draft as reviewed legal text.**
 
-- [ ] **Document data-retention policy for every collection**
+- [x] **Document data-retention policy for every collection**
   - Priority: Medium
   - Category: Legal
   - Description: Retention is inconsistent and undocumented across collections — `User` has an explicit 30-day deletion window; `ErrorLog`/`AiUsage` have no retention limit at all (see Database category); `QuizAttempt`/`FlashcardReview`/`AiUsage` currently outlive their parent `StudyPackage` on deletion (see cascade-delete task).
@@ -1855,6 +1855,19 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day (decision + documentation) + implementation time already scoped in Database category
   - Files affected: New documentation, `server/src/models/*`
   - Dependencies: Database category's TTL/archival task
+  - Status: **Completed 2026-07-24 — extended [`docs/gdpr-compliance.md`](../docs/gdpr-compliance.md)'s retention table (written earlier this session) to cover every model in `server/src/models/`, not just the ones already touched by other tasks: `DailyActivity`, `SupportTicket`/`ContactMessage`, `AdminActionLog`, `Invoice`, and refresh-token sessions, alongside the existing `User`/`StudyPackage`/`ErrorLog`/`AiUsage`/`ProcessedWebhookEvent` rows (the `ErrorLog` row also updated to reflect its new 90-day TTL from this same batch of work). Writing this table surfaced a real, previously-untracked gap: `SupportTicket`/`ContactMessage` records are not covered by the account-deletion flow at all, so a deleted account's support history is retained indefinitely under that now-deleted identity — added as a new task below rather than silently left out of a document specifically about retention.**
+
+- [ ] **[Newly discovered 2026-07-24] Decide and implement a retention policy for SupportTicket/ContactMessage after account deletion**
+  - Priority: Medium
+  - Category: Legal
+  - Description: `services/auth/deletion.js`'s account-deletion flow does not touch `SupportTicket` or `ContactMessage` records — found while writing the full per-collection retention table in `docs/gdpr-compliance.md`. A deleted account's past support tickets and contact-form submissions are retained indefinitely, still referencing that user's identity.
+  - Why it matters: This is a genuine gap against the "right to erasure" posture the rest of the account-deletion flow already correctly implements — `User`, `StudyPackage`, and their child records all get cleaned up; support history silently doesn't.
+  - Current implementation: No cleanup or anonymization of `SupportTicket`/`ContactMessage` on account deletion.
+  - Recommended implementation: A decision, not just code — options are (a) hard-delete alongside the account (loses legitimate support-history value for the business), (b) anonymize (strip the user reference/PII, keep the ticket content for support-quality analysis), or (c) retain as-is with a defined retention window (e.g. 2 years) documented and applied via a TTL index. Whichever is chosen, implement it in the same purge flow `purgeExpiredDeletions()` already runs.
+  - Estimated complexity: Small–Medium
+  - Estimated time: 4–6 hours once the retention decision itself is made
+  - Files affected: `server/src/services/auth/deletion.js`, `server/src/models/SupportTicket.js`, `server/src/models/ContactMessage.js`, `docs/gdpr-compliance.md`
+  - Dependencies: A product/legal decision on which of the three options above to take
   - Status: Unchecked
 
 ---
