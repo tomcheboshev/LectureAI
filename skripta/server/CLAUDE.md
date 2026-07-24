@@ -257,8 +257,16 @@ One-off/maintenance scripts, not part of the request-serving app: `stripe-setup.
 Product/Prices/Billing-Portal config — run once per Stripe environment), `grant-admin.mjs` (CLI to
 grant/revoke the admin role — there is no self-serve admin-promotion endpoint, this is intentional),
 `purge-deleted-accounts.mjs` (external-cron alternative to the app's built-in hourly purge),
-`backfill-firstname-lastname.mjs` (one-time data migration), `generate-og-default.mjs` (dev tool for the
-static fallback OG image).
+`generate-og-default.mjs` (dev tool for the static fallback OG image).
+
+## Database Migrations (`server/migrations/`)
+
+Schema changes are tracked via `migrate-mongo` (config: `server/migrate-mongo-config.js`, ESM migration
+files) rather than one-off `.mjs` scripts under `server/scripts/` — that older pattern (e.g. the historical
+`backfill-firstname-lastname.mjs`) has no record of what's run against which environment and no rollback
+path. `npm run migrate:status` / `migrate:up` / `migrate:down` (from `server/`) wrap the CLI. Add a new
+migration with `npx migrate-mongo create <description>` and fill in `up`/`down` — every schema change from
+here forward should be a tracked migration, not a new one-off script.
 
 ## Future Scalability
 

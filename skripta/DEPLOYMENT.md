@@ -85,12 +85,14 @@ Run these manually against a target environment — none of them run automatical
   IDs into that environment's `server/.env`.
 - **`grant-admin.mjs`** — the only way to create an admin user; there is no self-serve admin-promotion
   endpoint by design. Run it against the target database after the first real account exists.
-- **`backfill-firstname-lastname.mjs`** — a one-time historical data migration; irrelevant for a fresh
-  database.
 
-There is no formal migration framework (see the "Adopt a formal database migration tool" task in
-`production_tasks.md`'s Database category) — any future schema change needs its own one-off script, run
-manually, in the same spirit as the ones above.
+## 6b. Database migrations (`server/migrations/`)
+
+Schema changes are tracked via `migrate-mongo` rather than one-off scripts. Against a fresh database there's
+nothing pending to run, but any environment being brought up from an existing dataset should run
+`npm run migrate:up` (from `server/`) as part of its deploy step, and `npm run migrate:status` is a safe way
+to check what's pending before promoting an environment. See `server/CLAUDE.md`'s "Database Migrations"
+section for how to add a new one going forward.
 
 ## 7. Deploying an update
 
