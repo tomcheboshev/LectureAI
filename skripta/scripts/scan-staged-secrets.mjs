@@ -9,7 +9,8 @@
 // locally before a commit ever reaches CI.
 import { execSync } from "node:child_process";
 
-const PATTERNS = [
+// Fixed-shape credentials — no ambiguity possible, matched as-is.
+const FIXED_PATTERNS = [
   { name: "Stripe live secret key", re: /sk_live_[0-9a-zA-Z]{20,}/ },
   { name: "Stripe live publishable key", re: /pk_live_[0-9a-zA-Z]{20,}/ },
   { name: "Stripe restricted key", re: /rk_live_[0-9a-zA-Z]{20,}/ },
@@ -18,16 +19,24 @@ const PATTERNS = [
   { name: "AWS access key id", re: /AKIA[0-9A-Z]{16}/ },
   { name: "OpenRouter API key", re: /sk-or-v1-[0-9a-f]{20,}/ },
   { name: "Resend API key", re: /re_[0-9a-zA-Z_]{20,}/ },
-  // A *_SECRET / *_KEY / *_TOKEN / *_PASSWORD env-style assignment with a
-  // real-looking (long, non-placeholder) value — the general fallback for
-  // credential shapes not covered by a specific pattern above. Skips
-  // obvious placeholders (empty, "xxx", "your-", "changeme", etc.) to keep
-  // false positives low against .env.example-style files.
-  {
-    name: "Env-style secret assignment with a non-placeholder value",
-    re: /\b[A-Z][A-Z0-9_]*(SECRET|_KEY|TOKEN|PASSWORD)\s*[=:]\s*["']?(?!$|["']?\s*$|xxx|your[-_]|changeme|placeholder|example|<|\$\{)[A-Za-z0-9+/_.-]{16,}/,
-  },
 ];
+
+// The general fallback for a `SOMETHING_SECRET`/`_KEY`/`_TOKEN`/`_PASSWORD`
+// env-style assignment not covered by a specific pattern above — flags a
+// real-looking (long) value. Captures the value in a group so it can be
+// checked against PLACEHOLDER_VALUE_RE separately below, rather than
+// cramming every exclusion into one unreadable regex lookahead (the
+// previous version of this file did exactly that, and still had false
+// positives on `test-`/`dummy`-prefixed values used throughout this
+// project's own test suite — this project's test files intentionally set
+// process.env.JWT_ACCESS_SECRET etc. to clearly-fake values, and this
+// scanner must not cry wolf on those or it trains people to reach for
+// --no-verify, defeating the whole point).
+const ENV_ASSIGNMENT_RE = /\b[A-Z][A-Z0-9_]*(?:SECRET|_KEY|TOKEN|PASSWORD)\s*[=:]\s*["']?([A-Za-z0-9+/_.-]{16,})/;
+
+// Value starts with a code reference (not a literal), or is/contains a
+// recognizable placeholder/test marker.
+const PLACEHOLDER_VALUE_RE = /^(process\.env|\$\{|<)|xxx|your[-_]|changeme|placeholder|\bexample\b|\btest\b|dummy|\bfake\b|\bsample\b|not[-_]?for[-_]?real/i;
 
 // Files where credential-shaped strings are expected/legitimate and would
 // otherwise be false positives: example/template env files, this scanner
@@ -57,11 +66,15 @@ for (const file of stagedFiles()) {
   const content = fileContent(file);
   if (content == null) continue;
   const lines = content.split("\n");
-  for (const { name, re } of PATTERNS) {
-    lines.forEach((line, i) => {
+  lines.forEach((line, i) => {
+    for (const { name, re } of FIXED_PATTERNS) {
       if (re.test(line)) findings.push({ file, line: i + 1, name });
-    });
-  }
+    }
+    const envMatch = ENV_ASSIGNMENT_RE.exec(line);
+    if (envMatch && !PLACEHOLDER_VALUE_RE.test(envMatch[1])) {
+      findings.push({ file, line: i + 1, name: "Env-style secret assignment with a non-placeholder value" });
+    }
+  });
 }
 
 if (findings.length > 0) {
