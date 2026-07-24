@@ -14,7 +14,7 @@ import {
   explainConcept,
 } from "../ai/index.js";
 import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS } from "../prompt/index.js";
-import { cleanExtractedText } from "../ai/pipeline/textCleaning.js";
+import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/textCleaning.js";
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
 import {
   extractYoutubeVideoId,
@@ -138,33 +138,41 @@ export async function verifyFileSignature(file, kind) {
 // there's no HTTP response to assert against for this specific check.
 export async function extractFileText(file, ctx) {
   const ext = fileExt(file.originalname);
+  // Logging-only — see textCleaning.js's own comment for why this doesn't
+  // block or alter anything, and why the real defense lives in the system
+  // prompt instead (SOURCE_INTEGRITY_RULE, prompt/rules.js).
+  const clean = (text) => {
+    const cleaned = cleanExtractedText(text);
+    flagSuspiciousInstructions(cleaned, { ...ctx, filename: file.originalname });
+    return cleaned;
+  };
 
   if (ext === "pdf" || file.mimetype === "application/pdf") {
     await verifyFileSignature(file, "pdf");
     const [text, rawImages] = await Promise.all([extractPdfText(file.buffer), extractPdfImages(file.buffer)]);
-    return { text: cleanExtractedText(text), file_type: "pdf", images: await filterRelevantImages(rawImages) };
+    return { text: clean(text), file_type: "pdf", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "docx" || file.mimetype.includes("wordprocessingml.document")) {
     await verifyFileSignature(file, "docx");
     const [text, rawImages] = await Promise.all([extractDocxText(file.buffer), extractDocxImages(file.buffer)]);
-    return { text: cleanExtractedText(text), file_type: "docx", images: await filterRelevantImages(rawImages) };
+    return { text: clean(text), file_type: "docx", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "pptx" || file.mimetype.includes("presentationml.presentation")) {
     await verifyFileSignature(file, "pptx");
     const [text, rawImages] = await Promise.all([extractPptxText(file.buffer), extractPptxImages(file.buffer)]);
-    return { text: cleanExtractedText(text), file_type: "pptx", images: await filterRelevantImages(rawImages) };
+    return { text: clean(text), file_type: "pptx", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "srt" || ext === "vtt") {
     await verifyFileSignature(file, ext);
-    return { text: cleanExtractedText(extractSubtitleText(file.buffer)), file_type: ext, images: [] };
+    return { text: clean(extractSubtitleText(file.buffer)), file_type: ext, images: [] };
   }
   if (ext === "txt" || file.mimetype === "text/plain") {
     await verifyFileSignature(file, "txt");
-    return { text: cleanExtractedText(file.buffer.toString("utf-8")), file_type: "txt", images: [] };
+    return { text: clean(file.buffer.toString("utf-8")), file_type: "txt", images: [] };
   }
   if (ext === "md" || file.mimetype === "text/markdown") {
     await verifyFileSignature(file, "md");
-    return { text: cleanExtractedText(file.buffer.toString("utf-8")), file_type: "md", images: [] };
+    return { text: clean(file.buffer.toString("utf-8")), file_type: "md", images: [] };
   }
   if (IMAGE_MIMETYPES[ext]) {
     await verifyFileSignature(file, ext === "jpeg" ? "jpg" : ext);
@@ -268,6 +276,7 @@ async function markFailed(id, err, fallback) {
 async function runTranscriptGeneration(id, ownerId, { video_title, subject, difficulty, transcript }) {
   try {
     const cleanedTranscript = cleanExtractedText(transcript);
+    flagSuspiciousInstructions(cleanedTranscript, { ownerId, packageId: id, filename: "pasted transcript" });
     logStage(id, `Cleaning: transcript is ${cleanedTranscript.length} chars, ready to generate`);
     await StudyPackage.updateOne({ _id: id }, { status: "generating", progress: 35 });
     logStage(id, "Updating status: generating");
@@ -302,6 +311,7 @@ async function runYoutubeGeneration(id, ownerId, { url, subject, difficulty, vid
     const cleanedText = cleanExtractedText(transcriptData.text);
     const transcriptError = validateTranscript(cleanedText);
     if (transcriptError) throw Object.assign(new Error(transcriptError), { userFacing: true });
+    flagSuspiciousInstructions(cleanedText, { ownerId, packageId: id, filename: "YouTube transcript" });
     logStage(id, `Cleaning: transcript is ${cleanedText.length} chars, ready to generate`);
 
     const resolvedTitle = video_title || metadata.title || "Untitled Lecture";

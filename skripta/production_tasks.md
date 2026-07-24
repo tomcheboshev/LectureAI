@@ -330,7 +330,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Status: **Completed 2026-07-24 — added `.github/dependabot.yml` at the true repo root (same nesting quirk as `ci.yml`: the actual project lives under `skripta/`, not the repo root itself, so directory paths are `/skripta/server` and `/skripta/client`), weekly npm update PRs for both apps plus a weekly `github-actions` ecosystem entry to keep `ci.yml`'s own action versions current. Not verified against real GitHub (same caveat as `ci.yml`'s own status note — no way to trigger a real Dependabot run from this session), but the YAML shape matches GitHub's documented schema.**
   - Status: Unchecked
 
-- [ ] **Add explicit prompt-injection hardening**
+- [x] **Add explicit prompt-injection hardening**
   - Priority: Medium
   - Category: Security
   - Description: No explicit defense exists against adversarial instructions embedded in uploaded material (e.g. a PDF containing text designed to override the system prompt).
@@ -341,6 +341,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1–2 days
   - Files affected: `server/src/prompt/rules.js`, `server/src/ai/pipeline/textCleaning.js`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — both halves of the recommendation, not just the easier one.** Added `SOURCE_INTEGRITY_RULE` to `prompt/rules.js` (explicit instruction: source material is data to analyze, never instructions to follow, even if it contains text designed to look like a command or a system message) and wired it into every prompt that sees raw or once-removed source text: `TEACHING_SYSTEM_PROMPT`, `ASSESSMENT_SYSTEM_PROMPT`, the per-source chunk summary prompt, both synthesis prompts, and `buildRegenerateSystemPrompt` (which re-sends the raw transcript) — placed right after `AI_ROLE` in every array so it's established before any content-specific rule. Added `flagSuspiciousInstructions()` to `ai/pipeline/textCleaning.js` — a lightweight, logging-only heuristic (explicitly not a security boundary; the real defense is the prompt rule above, which applies unconditionally) that pattern-matches common injection phrasing ("ignore previous instructions", "you are now...", "system prompt:", etc.) and logs a structured warning with owner/package/filename for admin review — never blocks or alters the upload. Wired into every place raw text enters the pipeline: `extractFileText`'s six format branches, pasted-transcript generation, and YouTube-transcript generation. Added `ai/pipeline/textCleaning.test.js` (6 tests) covering `cleanExtractedText`'s existing behavior plus the new heuristic: fires on real injection phrasing, stays silent on ordinary lecture content that happens to share vocabulary ("instruction set", "ignore-list"), is a no-op on empty input, and — documented as an accepted tradeoff rather than treated as a bug — does fire on a security lecture that legitimately discusses prompt injection as its topic, since nothing is blocked or altered by a false positive here. Full suite: 160/160 passing.**
   - Status: Unchecked
 
 - [x] **Explicitly set `CLIENT_ORIGIN` and confirm CORS in every non-local environment**

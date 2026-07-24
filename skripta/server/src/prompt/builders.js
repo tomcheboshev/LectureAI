@@ -9,6 +9,7 @@
 import { suggestedCounts, targetCountsBlock } from "./counts.js";
 import {
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   SUMMARY_RULES,
   STUDY_NOTES_RULES,
   CORE_CONCEPTS_RULES,
@@ -62,6 +63,7 @@ import {
 
 export const TEACHING_SYSTEM_PROMPT = [
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   "Your goal is to transform a raw lecture transcript or presentation slides into the TEACHING half of a comprehensive, high-fidelity study package: the chapter-by-chapter summary, core concepts, study notes, and chatbot grounding context. A separate call handles the quiz/flashcards/practice-task half — do not attempt those here.",
   MATERIAL_CLASSIFICATION_RULE,
   SUMMARY_RULES,
@@ -83,6 +85,7 @@ export const TEACHING_SYSTEM_PROMPT = [
 
 export const ASSESSMENT_SYSTEM_PROMPT = [
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   "Your goal is to transform a raw lecture transcript or presentation slides into the ASSESSMENT half of a comprehensive, high-fidelity study package: quiz, flashcards, practice tasks, true/false, short answer, glossary, and learning path. A separate call handles the chapter summary/core concepts/study notes half — do not attempt those here, and do not reference any images (this call never receives them).",
   `### RULES\n1. ${DEEP_COMPREHENSION_RULE}\n2. ${CONTENT_LENGTH_RULE}\n3. ${FIDELITY_AUDIT_RULE}\n4. ${NO_REPETITION_RULE}`,
   ADAPTIVE_PRACTICE_RULE,
@@ -134,6 +137,7 @@ export function buildUserMessage({ video_title, subject, difficulty, transcript,
 
 const SUMMARY_CHUNK_SYSTEM_PROMPT = [
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   `You are given ONE source document (one file out of a larger multi-file upload, or one section of a larger document). Your ONLY job on this call is to produce exhaustive, textbook-quality "summary" chapters for THIS source — nothing else. A separate, later call handles quiz/flashcards/practice tasks/glossary/etc. for the whole course, so do not attempt those here.`,
   SUMMARY_RULES,
   `### RULES\n1. ${CHAPTER_LENGTH_RULE}\n2. ${FIDELITY_AUDIT_RULE}\n3. ${STYLE_VARIETY_RULE}`,
@@ -174,6 +178,7 @@ export function buildSummaryChunkUserMessage({ video_title, subject, source, ima
 // two parallel calls instead of one call producing everything serially.
 const TEACHING_SYNTHESIS_SYSTEM_PROMPT = [
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   `You are given a DISTILLED SUMMARY of a full course/lecture — already-written, textbook-quality chapter notes covering every topic in the material (produced by an earlier pass). Your job is to synthesize the TEACHING half of a study package from it: metadata, core concepts, study notes, and chatbot grounding context. A separate call handles the quiz/flashcards/practice-task half — do not attempt those here. Treat the distilled summary below as your authoritative source material — it already contains the extracted problems, formulas, and worked examples you need.`,
   MATERIAL_CLASSIFICATION_RULE,
   `### RULES\n1. ${CONTENT_LENGTH_RULE}\n2. ${NO_REPETITION_RULE}`,
@@ -188,6 +193,7 @@ const TEACHING_SYNTHESIS_SYSTEM_PROMPT = [
 
 const ASSESSMENT_SYNTHESIS_SYSTEM_PROMPT = [
   AI_ROLE,
+  SOURCE_INTEGRITY_RULE,
   `You are given a DISTILLED SUMMARY of a full course/lecture — already-written, textbook-quality chapter notes covering every topic in the material (produced by an earlier pass). Your job is to synthesize the ASSESSMENT half of a study package from it: quiz, flashcards, practice tasks, true/false, short answer, glossary, and learning path. A separate call handles the core-concepts/study-notes half — do not attempt those here. Treat the distilled summary below as your authoritative source material — it already contains the extracted problems, formulas, and worked examples you need.`,
   `### RULES\n1. ${DEEP_COMPREHENSION_RULE}\n2. ${CONTENT_LENGTH_RULE}\n3. ${NO_REPETITION_RULE}`,
   ADAPTIVE_PRACTICE_RULE,
@@ -323,6 +329,8 @@ export function buildRegenerateSystemPrompt(section, counts, isMultiSource = fal
 
 ${instructions}
 ${multiSourceBlock}
+${SOURCE_INTEGRITY_RULE}
+
 ### REQUIRED JSON STRUCTURE
 {
   ${spec.schema}
