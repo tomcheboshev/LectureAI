@@ -12,7 +12,8 @@ import { REGENERATABLE_SECTIONS, buildRegenerateSystemPrompt, buildRegenerateUse
 import { extractJson } from "../pipeline/jsonRepair.js";
 import { validateSectionValue } from "../pipeline/packageValidator.js";
 import { MAX_CHUNK_ATTEMPTS } from "../pipeline/chunking.js";
-import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, sleep } from "./callAi.js";
+import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS } from "./callAi.js";
+import { sleep } from "../../utils/sleep.js";
 import { logAiUsage } from "../usageLogger.js";
 
 /**

@@ -4,6 +4,7 @@ import User from "../models/User.js";
 import { hashToken } from "../services/auth/tokens.js";
 import { PROVIDERS, isProviderConfigured, buildAuthorizeUrl, exchangeCode, fetchUserinfo, signState, verifyState } from "../services/auth/oauth.js";
 import { issueTokens } from "./auth.js";
+import { COOKIES_SECURE } from "../utils/cookieSecurity.js";
 
 const router = Router();
 const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
@@ -49,7 +50,7 @@ router.get("/:provider", async (req, res) => {
     const state = signState({ nonce, provider, intent, ...(userId ? { userId } : {}) });
     res.cookie(OAUTH_STATE_COOKIE, nonce, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: COOKIES_SECURE,
       sameSite: "lax",
       path: "/api/auth/oauth",
       maxAge: OAUTH_STATE_TTL_MS,

@@ -1,3 +1,11 @@
 
 # Superpowers scratch state (briefs, reports, diffs, progress ledger)
 .superpowers/
+
+# User-uploaded avatars (server/src/services/auth/avatars.js) — the one
+# thing this app persists to local disk (see docs/adr/0002-avatar-object-
+# storage.md). The repo-root .gitignore's `server/uploads/` rule never
+# actually matched here: a gitignore pattern containing an internal slash
+# is anchored to the directory holding that .gitignore file, and the real
+# `server/` lives under this `skripta/` subdirectory, not the repo root.
+server/uploads/

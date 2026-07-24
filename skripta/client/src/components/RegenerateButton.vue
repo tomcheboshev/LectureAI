@@ -25,6 +25,7 @@ import { ArrowPathIcon } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
 import { useI18n } from "../composables/useI18n.js";
+import { reportApiError } from "../composables/useApiError.js";
 import Modal from "./ui/Modal.vue";
 
 const props = defineProps({
@@ -46,7 +47,7 @@ async function run() {
     emit("regenerated", data);
     toast.success(t("toasts.regenerated"));
   } catch (e) {
-    toast.error(e.message);
+    reportApiError(e);
   } finally {
     loading.value = false;
   }

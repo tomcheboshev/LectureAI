@@ -136,8 +136,13 @@ onMounted(async () => {
     const { messages: history } = await api.getChatHistory(props.packageId);
     messages.value = history;
     if (history.length) scrollDown({ force: true });
-  } catch {
-    // No history yet, or it failed to load — start with a blank conversation.
+  } catch (e) {
+    // A package with genuinely no chat yet never reaches this catch — the
+    // backend returns 200 with an empty array for that case (see
+    // GET /api/chat/:id). Anything landing here is a real failure (network
+    // blip, 404, 500), so it's surfaced like any other API error instead of
+    // silently leaving the user staring at an empty chat with no idea why.
+    reportApiError(e);
   } finally {
     loadingHistory.value = false;
   }

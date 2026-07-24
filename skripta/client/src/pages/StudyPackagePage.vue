@@ -654,6 +654,15 @@ const stageIndex = computed(() => Math.max(0, progressSteps.indexOf(pkg.value?.s
 
 let pollTimer = null;
 let pollFailureCount = 0;
+// Guards against the poll loop resurrecting itself after the component has
+// unmounted: clearTimeout only cancels a *pending* timer, it can't cancel an
+// in-flight api.getPackage() call. If that fetch resolves after unmount, its
+// continuation would otherwise still schedule a new setTimeout — a poll loop
+// that outlives the page it belongs to. Deliberately separate from
+// stopPolling() (which retry() also calls, mid-lifecycle, to restart polling
+// a moment later) — this flag is set exactly once, in onUnmounted below, and
+// never reset, whereas stopPolling() only ever cancels the pending timer.
+let unmounted = false;
 // Once a few consecutive polls fail (flaky wifi, a brief server blip), back
 // off to a slower interval instead of hammering the API — but keep polling
 // indefinitely rather than ever giving up. The background generation job is
@@ -671,6 +680,7 @@ function stopPolling() {
 async function pollStatus() {
   try {
     const fresh = await api.getPackage(props.id);
+    if (unmounted) return;
     if (pollFailureCount >= POLL_BACKOFF_THRESHOLD) toast.success(t("studyPackage.progress.reconnected"));
     pollFailureCount = 0;
     pkg.value = fresh;
@@ -678,6 +688,7 @@ async function pollStatus() {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
+    if (unmounted) return;
     pollFailureCount++;
     if (pollFailureCount === POLL_BACKOFF_THRESHOLD) {
       toast.error(t("studyPackage.progress.connectionTrouble"));
@@ -689,17 +700,22 @@ async function pollStatus() {
 
 onMounted(async () => {
   try {
-    pkg.value = await api.getPackage(props.id);
+    const fresh = await api.getPackage(props.id);
+    if (unmounted) return;
+    pkg.value = fresh;
     if (pkg.value.status && pkg.value.status !== "completed" && pkg.value.status !== "failed") {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
-    error.value = e.message;
+    if (!unmounted) error.value = e.message;
   } finally {
     loading.value = false;
   }
 });
-onUnmounted(stopPolling);
+onUnmounted(() => {
+  unmounted = true;
+  stopPolling();
+});
 
 function formatTs(sec) {
   const s = Number(sec) || 0;
@@ -727,19 +743,22 @@ async function retry() {
   error.value = "";
   try {
     await api.retryPackage(props.id);
+    if (unmounted) return;
     // Reflect the new status immediately rather than waiting up to 1.8s for
     // the next poll tick — the failed-state screen should switch straight
     // to the in-progress screen the moment the retry is accepted.
     stopPolling();
     pollFailureCount = 0;
-    pkg.value = await api.getPackage(props.id);
+    const fresh = await api.getPackage(props.id);
+    if (unmounted) return;
+    pkg.value = fresh;
     if (pkg.value.status && pkg.value.status !== "completed" && pkg.value.status !== "failed") {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
-    toast.error(e.message);
+    if (!unmounted) toast.error(e.message);
   } finally {
-    retrying.value = false;
+    if (!unmounted) retrying.value = false;
   }
 }
 

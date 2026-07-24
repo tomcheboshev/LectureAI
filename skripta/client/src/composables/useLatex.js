@@ -7,6 +7,15 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+// escapeHtml leaves quotes untouched (it's only ever used ahead of KaTeX
+// rendering or plain text nodes, neither of which are HTML attributes) —
+// this one is for values interpolated into a double-quoted attribute
+// (img alt/src, a href), where a bare `"` would break out of the attribute
+// and let arbitrary attributes (e.g. `onerror=`) be injected.
+function escapeAttr(str) {
+  return String(str ?? "").replace(/"/g, "&quot;");
+}
+
 function renderMath(expr, displayMode) {
   try {
     const html = katex.renderToString(expr, { throwOnError: false, displayMode, strict: "ignore" });
@@ -83,8 +92,8 @@ function isSafeUrl(url) {
 export function renderInline(text) {
   return renderLatexSegments(String(text ?? ""))
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => (isSafeUrl(url) ? `<img src="${url}" alt="${alt}" loading="lazy">` : full))
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, url) => (isSafeUrl(url) ? `<a href="${url}" rel="noopener noreferrer">${label}</a>` : full))
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => (isSafeUrl(url) ? `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}" loading="lazy">` : full))
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, url) => (isSafeUrl(url) ? `<a href="${escapeAttr(url)}" rel="noopener noreferrer">${label}</a>` : full))
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, "<em>$1</em>");
 }

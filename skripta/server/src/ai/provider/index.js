@@ -38,7 +38,3 @@ export function getProvider() {
   }
   return provider;
 }
-
-export function getProviderName() {
-  return PROVIDER_NAME;
-}

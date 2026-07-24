@@ -27,7 +27,8 @@ import { validateSections } from "../pipeline/packageValidator.js";
 import { recoverInvalidSections } from "../pipeline/recoveryManager.js";
 import { CHARS_PER_TOKEN, CHUNK_MAX_INPUT_TOKENS, CHUNK_MAX_CHARS, IMAGE_TOKEN_ESTIMATE, MAX_CHUNK_ATTEMPTS, CHUNK_CONCURRENCY, splitTextIntoChunks } from "../pipeline/chunking.js";
 import { runWithConcurrency } from "../pipeline/concurrency.js";
-import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated, sleep } from "./callAi.js";
+import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated } from "./callAi.js";
+import { sleep } from "../../utils/sleep.js";
 import { logAiUsage } from "../usageLogger.js";
 
 // Generates summary chapters for one piece of source text.

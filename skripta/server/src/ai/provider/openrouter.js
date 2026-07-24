@@ -11,6 +11,9 @@
 // instead of re-implementing the same retry/error logic.
 // ============================================================================
 
+import { sleep } from "../../utils/sleep.js";
+import { logger } from "../../utils/logger.js";
+
 const BASE_URL = process.env.OPENROUTER_BASE_URL;
 const API_KEY = process.env.OPENROUTER_API_KEY;
 
@@ -55,10 +58,6 @@ export function isConfigured() {
 // REUSABLE HELPERS — generic enough to be lifted into a future
 // provider/<otherProvider>.js without change.
 // ----------------------------------------------------------------------------
-
-export function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 // Rough, deliberately conservative token estimate (~4 chars/token, the
 // standard rule-of-thumb for English/code text) used only for local
@@ -119,17 +118,17 @@ export async function withRetry(fn, { retries = 1, baseDelayMs = 2000, label = "
       lastErr = err;
 
       if (err.permanent || err.timedOut) {
-        console.error(`[openrouter] ${label} failed permanently (attempt ${attempt + 1}/${retries + 1}): ${err.message} — not retrying.`);
+        logger.error(`[openrouter] ${label} failed permanently (attempt ${attempt + 1}/${retries + 1}): ${err.message} — not retrying.`);
         break;
       }
       if (!RETRYABLE_STATUSES.has(err.status) || attempt === retries) {
-        console.error(`[openrouter] ${label} failed (status ${err.status}, attempt ${attempt + 1}/${retries + 1}): ${err.message} — giving up.`);
+        logger.error(`[openrouter] ${label} failed (status ${err.status}, attempt ${attempt + 1}/${retries + 1}): ${err.message} — giving up.`);
         break;
       }
 
       const delay = Number.isFinite(err.retryAfterMs) ? Math.min(err.retryAfterMs, 60000) : baseDelayMs * 2 ** attempt;
       const reason = Number.isFinite(err.retryAfterMs) ? "honoring the API's Retry-After header" : "exponential backoff";
-      console.warn(`[openrouter] ${label} failed (status ${err.status}): ${err.message} — retrying in ${delay}ms (${reason}, attempt ${attempt + 1}/${retries})...`);
+      logger.warn(`[openrouter] ${label} failed (status ${err.status}): ${err.message} — retrying in ${delay}ms (${reason}, attempt ${attempt + 1}/${retries})...`);
       await sleep(delay);
     }
   }
@@ -264,7 +263,7 @@ async function fetchJson(url, body, timeoutMs) {
 async function attemptModel(model, { system, messages, maxTokens, timeoutMs, responseFormat, label }) {
   const body = buildRequestBody({ model, system, messages, maxTokens, responseFormat, stream: false });
   const payloadChars = JSON.stringify(body).length;
-  console.log(`[openrouter] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
+  logger.info(`[openrouter] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
 
   const startedAt = Date.now();
   const data = await withRetry(() => fetchJson(`${BASE_URL}/chat/completions`, body, timeoutMs), { retries: 1, label });
@@ -288,7 +287,7 @@ async function attemptModel(model, { system, messages, maxTokens, timeoutMs, res
   // response is missing it.
   const provider = data.provider || servedModel.split("/")[0];
 
-  console.log(
+  logger.info(
     `[openrouter] ${label} done: model=${servedModel} provider=${provider} durationMs=${durationMs} finishReason=${finishReason} nativeFinishReason=${choice?.native_finish_reason || "n/a"} inputTokens=${usage.promptTokens ?? "?"} outputTokens=${usage.completionTokens ?? "?"} totalTokens=${usage.totalTokens ?? "?"}`
   );
 
@@ -323,7 +322,7 @@ export async function chatComplete({ system, messages, maxTokens, timeoutMs = 12
     // help), and a transient 5xx/429 already got its own retry against the
     // same model inside attemptModel/withRetry above.
     if (err.timedOut && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
-      console.warn(`[openrouter] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
+      logger.warn(`[openrouter] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
       return attemptModel(FALLBACK_MODEL, callOpts);
     }
     throw err;
@@ -341,7 +340,7 @@ export async function chatComplete({ system, messages, maxTokens, timeoutMs = 12
 
 async function streamModel(model, { system, messages, maxTokens, timeoutMs, label }, onDelta) {
   const body = buildRequestBody({ model, system, messages, maxTokens, stream: true });
-  console.log(`[openrouter] ${label} (streaming): model=${model} maxTokens=${maxTokens}`);
+  logger.info(`[openrouter] ${label} (streaming): model=${model} maxTokens=${maxTokens}`);
 
   const startedAt = Date.now();
   const result = await withRetry(
@@ -411,7 +410,7 @@ async function streamModel(model, { system, messages, maxTokens, timeoutMs, labe
   const durationMs = Date.now() - startedAt;
   const provider = result.provider || result.model.split("/")[0];
 
-  console.log(
+  logger.info(
     `[openrouter] ${label} done (streaming): model=${result.model} provider=${provider} durationMs=${durationMs} finishReason=${result.finishReason} inputTokens=${result.usage.promptTokens ?? "?"} outputTokens=${result.usage.completionTokens ?? "?"} totalTokens=${result.usage.totalTokens ?? "?"}`
   );
 
@@ -437,7 +436,7 @@ export async function chatCompleteStream({ system, messages, maxTokens, timeoutM
     return await streamModel(MODEL, callOpts, onDelta);
   } catch (err) {
     if (err.timedOut && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
-      console.warn(`[openrouter] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
+      logger.warn(`[openrouter] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
       return streamModel(FALLBACK_MODEL, callOpts, onDelta);
     }
     throw err;

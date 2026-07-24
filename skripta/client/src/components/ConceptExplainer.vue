@@ -43,7 +43,7 @@ import {
   PencilSquareIcon, PuzzlePieceIcon, FaceSmileIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
-import { useToastStore } from "../stores/toast.js";
+import { reportApiError } from "../composables/useApiError.js";
 import { renderLatexText } from "../composables/useLatex.js";
 import { useI18n } from "../composables/useI18n.js";
 
@@ -53,7 +53,6 @@ const props = defineProps({
   definition: { type: String, default: "" },
 });
 
-const toast = useToastStore();
 const { t } = useI18n();
 const loading = ref(null);
 const comparing = ref(false);
@@ -84,7 +83,7 @@ async function run(actionId) {
     results.value.unshift({ id: nextId++, label: t(action.labelKey), text: result });
     if (actionId === "compare") { comparing.value = false; compareWith.value = ""; }
   } catch (e) {
-    toast.error(e.message);
+    reportApiError(e);
   } finally {
     loading.value = null;
   }

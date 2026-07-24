@@ -24,6 +24,7 @@ import { parseUserAgent, listSessions, revokeSession, revokeOtherSessions, revok
 import { saveAvatar, deleteAvatarIfOwned } from "../services/auth/avatars.js";
 import { issueCsrfCookie, requireCsrf } from "../middleware/csrf.js";
 import { logError } from "../utils/logger.js";
+import { COOKIES_SECURE } from "../utils/cookieSecurity.js";
 
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
@@ -32,11 +33,16 @@ const avatarUpload = multer({
 });
 
 const router = Router();
-const isDev = process.env.NODE_ENV !== "production";
+// Was `NODE_ENV !== "production"` — an unset NODE_ENV in a real deployment
+// silently leaked real verification/reset/email-change tokens into API
+// responses (a complete unauthenticated account-takeover primitive). Now
+// its own explicit, safe-by-default opt-in flag; see index.js's startup
+// check, which hard-fails if this is combined with NODE_ENV=production.
+const DEBUG_AUTH_LINKS = process.env.DEBUG_AUTH_LINKS === "true";
 const REFRESH_COOKIE = "refresh_token";
 const REFRESH_COOKIE_OPTS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: COOKIES_SECURE,
   sameSite: "lax",
   path: "/api/auth",
 };
@@ -80,8 +86,7 @@ export async function issueTokens(res, user, req, { rememberMe = true } = {}) {
   const ttlMs = rememberMe ? REFRESH_TOKEN_TTL_MS : REFRESH_TOKEN_TTL_MS_SHORT;
   const { device, browser, os } = parseUserAgent(req.headers["user-agent"]);
 
-  user.refreshTokens = user.refreshTokens || [];
-  user.refreshTokens.push({
+  const tokenEntry = {
     tokenHash: hashToken(refreshToken),
     expiresAt: new Date(Date.now() + ttlMs),
     userAgent: req.headers["user-agent"]?.slice(0, 200),
@@ -89,10 +94,15 @@ export async function issueTokens(res, user, req, { rememberMe = true } = {}) {
     device,
     browser,
     os,
-  });
-  // Cap concurrent sessions per account instead of growing unbounded.
-  if (user.refreshTokens.length > 10) user.refreshTokens = user.refreshTokens.slice(-10);
-  await user.save();
+  };
+  // Atomic push-and-cap ($push + $slice keeps only the most recent 10
+  // sessions in one operation) instead of a JS array read-modify-write +
+  // user.save() — the old version reassigned user.refreshTokens wholesale
+  // when capping, so two concurrent logins/refreshes on the same account
+  // (e.g. two tabs refreshing within milliseconds of each other) could
+  // silently overwrite one another's newly-issued token, leaving one tab
+  // holding a refresh cookie for a token absent from the DB.
+  await User.updateOne({ _id: user._id }, { $push: { refreshTokens: { $each: [tokenEntry], $slice: -10 } } });
 
   res.cookie(REFRESH_COOKIE, refreshToken, { ...REFRESH_COOKIE_OPTS, ...(rememberMe ? { maxAge: ttlMs } : {}) });
   // Minted alongside every refresh-cookie issuance (login/register/refresh)
@@ -149,7 +159,7 @@ router.post("/register", authLimiter, async (req, res) => {
     res.status(201).json({
       user: sanitizeUser(user),
       accessToken,
-      ...(isDev ? { devVerificationLink: devLink } : {}),
+      ...(DEBUG_AUTH_LINKS ? { devVerificationLink: devLink } : {}),
     });
   } catch (err) {
     logError(err, { route: "register" });
@@ -246,7 +256,12 @@ router.post("/refresh", requireCsrf, async (req, res) => {
       return res.status(401).json({ error: "Session expired. Please log in again." });
     }
 
-    user.refreshTokens = user.refreshTokens.filter((t) => t.tokenHash !== tokenHash);
+    // Atomic $pull instead of a JS array reassignment + user.save() — see
+    // issueTokens()'s comment above for the lost-update failure mode this
+    // avoids. $pull only ever removes the one matching entry, so a
+    // concurrent mutation to a different entry on the same account never
+    // conflicts with this one.
+    await User.updateOne({ _id: user._id }, { $pull: { refreshTokens: { tokenHash } } });
     const accessToken = await issueTokens(res, user, req);
     res.json({ user: sanitizeUser(user), accessToken });
   } catch (err) {
@@ -271,7 +286,7 @@ router.post("/forgot-password", authLimiter, async (req, res) => {
     await user.save();
     const devLink = await sendPasswordResetEmail(user, resetToken);
 
-    res.json({ ...generic, ...(isDev ? { devResetLink: devLink } : {}) });
+    res.json({ ...generic, ...(DEBUG_AUTH_LINKS ? { devResetLink: devLink } : {}) });
   } catch (err) {
     console.error("Forgot-password failed:", err);
     res.json(generic);
@@ -357,7 +372,7 @@ router.post("/resend-verification", requireAuth, authLimiter, async (req, res) =
     await user.save();
     const devLink = await sendVerificationEmail(user, token);
 
-    res.json({ ok: true, ...(isDev ? { devVerificationLink: devLink } : {}) });
+    res.json({ ok: true, ...(DEBUG_AUTH_LINKS ? { devVerificationLink: devLink } : {}) });
   } catch (err) {
     console.error("Resend-verification failed:", err);
     res.status(500).json({ error: "Could not resend the verification email." });
@@ -548,7 +563,7 @@ router.post("/email", requireAuth, async (req, res) => {
     await user.save();
     const devLink = await sendEmailChangeVerification(user, normalized, token);
 
-    res.json({ ok: true, ...(isDev ? { devEmailChangeLink: devLink } : {}) });
+    res.json({ ok: true, ...(DEBUG_AUTH_LINKS ? { devEmailChangeLink: devLink } : {}) });
   } catch (err) {
     console.error("Email change request failed:", err);
     res.status(500).json({ error: "Could not start the email change. Please try again." });

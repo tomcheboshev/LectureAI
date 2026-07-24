@@ -74,14 +74,6 @@ export function repairTrueFalseItem(item) {
   return { ...item, answer };
 }
 
-export function validateGlossary(pkg, warnings) {
-  const { items } = repairItems(pkg.glossary, { fieldsRequired: ["term", "meaning"] });
-  if (items.length === 0 && (pkg.glossary || []).length > 0) {
-    warnings.push("glossary: all items were malformed and dropped.");
-  }
-  pkg.glossary = items;
-}
-
 // The model can only legitimately reference an image id we actually sent it
 // (it has no other way to know what "IMG3" is) — anything else is either a
 // hallucinated id or a stale one from a differently-shaped request, and

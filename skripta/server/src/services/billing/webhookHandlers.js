@@ -11,6 +11,7 @@ import {
   sendRefundProcessedEmail,
 } from "./emails.js";
 import { creditReferralIfApplicable } from "./referrals.js";
+import { logger } from "../../utils/logger.js";
 
 // Field-path notes (verified against the installed `stripe` package's own
 // .d.ts files, not assumed from memory — this API version moved several
@@ -32,7 +33,7 @@ function subscriptionIdFromInvoice(invoice) {
 async function findUserByCustomerId(customerId) {
   if (!customerId) return null;
   const user = await User.findOne({ stripeCustomerId: customerId });
-  if (!user) console.error(`[billing] Webhook referenced unknown Stripe customer ${customerId} — no matching user.`);
+  if (!user) logger.error(`[billing] Webhook referenced unknown Stripe customer ${customerId} — no matching user.`);
   return user;
 }
 
@@ -83,12 +84,12 @@ async function handleCheckoutSessionCompleted(session) {
   if (session.mode !== "subscription") return; // not a billing checkout we care about here
   const userId = session.client_reference_id || session.metadata?.userId;
   if (!userId) {
-    console.error("[billing] checkout.session.completed had no client_reference_id/userId metadata — cannot link to a user.");
+    logger.error("[billing] checkout.session.completed had no client_reference_id/userId metadata — cannot link to a user.");
     return;
   }
   const user = await User.findById(userId);
   if (!user) {
-    console.error(`[billing] checkout.session.completed referenced unknown user ${userId}.`);
+    logger.error(`[billing] checkout.session.completed referenced unknown user ${userId}.`);
     return;
   }
   const customerId = typeof session.customer === "string" ? session.customer : session.customer?.id;
@@ -97,7 +98,7 @@ async function handleCheckoutSessionCompleted(session) {
     await user.save();
   }
   await creditReferralIfApplicable(session);
-  console.log(`[billing] Checkout completed for user ${userId} (customer ${customerId}) — subscription details will follow via customer.subscription.* events.`);
+  logger.info(`[billing] Checkout completed for user ${userId} (customer ${customerId}) — subscription details will follow via customer.subscription.* events.`);
 }
 
 async function handleSubscriptionUpdated(subscription, { isNew = false } = {}) {
@@ -117,16 +118,16 @@ async function handleSubscriptionUpdated(subscription, { isNew = false } = {}) {
   await user.save();
 
   if (isNew) {
-    console.log(`[billing] New subscription for user ${user._id} (status=${subscription.status}).`);
+    logger.info(`[billing] New subscription for user ${user._id} (status=${subscription.status}).`);
     await sendWelcomePremiumEmail(user);
   } else if (!wasCancelAtPeriodEnd && isNowCancelAtPeriodEnd) {
-    console.log(`[billing] Subscription for user ${user._id} scheduled to cancel at period end.`);
+    logger.info(`[billing] Subscription for user ${user._id} scheduled to cancel at period end.`);
     await sendSubscriptionCancelledEmail(user);
   } else if (wasCancelAtPeriodEnd && !isNowCancelAtPeriodEnd) {
-    console.log(`[billing] Subscription for user ${user._id} resumed (cancellation undone).`);
+    logger.info(`[billing] Subscription for user ${user._id} resumed (cancellation undone).`);
     await sendSubscriptionResumedEmail(user);
   }
-  console.log(`[billing] Subscription synced for user ${user._id}: status=${subscription.status}, plan=${user.plan}, cancelAtPeriodEnd=${user.cancelAtPeriodEnd}`);
+  logger.info(`[billing] Subscription synced for user ${user._id}: status=${subscription.status}, plan=${user.plan}, cancelAtPeriodEnd=${user.cancelAtPeriodEnd}`);
 }
 
 async function handleSubscriptionDeleted(subscription) {
@@ -142,7 +143,7 @@ async function handleSubscriptionDeleted(subscription) {
   // fires instead of .updated for those cases, so it needs its own
   // Subscription Cancelled trigger rather than relying solely on the
   // edge-detection above.
-  console.log(`[billing] Subscription ended for user ${user._id} — downgraded to free.`);
+  logger.info(`[billing] Subscription ended for user ${user._id} — downgraded to free.`);
   await sendSubscriptionCancelledEmail(user);
 }
 
@@ -152,7 +153,7 @@ async function handleSubscriptionDeleted(subscription) {
 async function handleTrialWillEnd(subscription) {
   const user = await findUserByCustomerId(typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id);
   if (!user) return;
-  console.log(`[billing] Trial ending soon for user ${user._id} (trial_end=${toDate(subscription.trial_end)?.toISOString()}).`);
+  logger.info(`[billing] Trial ending soon for user ${user._id} (trial_end=${toDate(subscription.trial_end)?.toISOString()}).`);
   await sendTrialEndingEmail(user);
 }
 
@@ -165,7 +166,7 @@ async function handleChargeRefunded(charge) {
   if (invoiceId) {
     await Invoice.updateOne({ stripeInvoiceId: invoiceId }, { refunded: true, amountRefunded: charge.amount_refunded });
   }
-  console.log(`[billing] Refund processed for user ${user._id}: ${charge.amount_refunded} ${charge.currency} (charge ${charge.id}).`);
+  logger.info(`[billing] Refund processed for user ${user._id}: ${charge.amount_refunded} ${charge.currency} (charge ${charge.id}).`);
   await sendRefundProcessedEmail(user, charge);
 }
 
@@ -183,7 +184,7 @@ async function handleDisputeCreated(dispute) {
   // Deliberately no customer-facing email — a chargeback is adversarial
   // (the customer disputed the charge with their bank), not a routine
   // notice. Surfaced to admins via the chargebacks list (services/admin).
-  console.warn(`[billing] Chargeback opened for user ${user._id}: charge ${chargeId}, reason=${dispute.reason}.`);
+  logger.warn(`[billing] Chargeback opened for user ${user._id}: charge ${chargeId}, reason=${dispute.reason}.`);
 }
 
 async function upsertInvoiceRecord(invoice) {
@@ -228,10 +229,10 @@ async function handleInvoicePaid(invoice) {
   // decision to collapse Payment Success / Subscription Renewed / Invoice
   // Available into one email instead of three per renewal).
   if (invoice.billing_reason === "subscription_cycle") {
-    console.log(`[billing] Renewal invoice paid for user ${user._id}: ${invoice.id}.`);
+    logger.info(`[billing] Renewal invoice paid for user ${user._id}: ${invoice.id}.`);
     await sendPaymentSuccessEmail(user, invoice);
   }
-  console.log(`[billing] Invoice paid for user ${user._id}: ${invoice.id} (${invoice.amount_paid} ${invoice.currency}).`);
+  logger.info(`[billing] Invoice paid for user ${user._id}: ${invoice.id} (${invoice.amount_paid} ${invoice.currency}).`);
 }
 
 async function handleInvoicePaymentFailed(invoice) {
@@ -242,12 +243,12 @@ async function handleInvoicePaymentFailed(invoice) {
   // failing (e.g. a stale retry) shouldn't punish an otherwise-healthy one.
   const invoiceSubId = subscriptionIdFromInvoice(invoice);
   if (invoiceSubId && invoiceSubId !== user.stripeSubscriptionId) {
-    console.log(`[billing] Ignoring payment failure for user ${user._id}: invoice belongs to a superseded subscription.`);
+    logger.info(`[billing] Ignoring payment failure for user ${user._id}: invoice belongs to a superseded subscription.`);
     return;
   }
   user.gracePeriodEndsAt = new Date(Date.now() + GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000);
   await user.save();
-  console.warn(`[billing] Payment failed for user ${user._id} — grace period until ${user.gracePeriodEndsAt.toISOString()}.`);
+  logger.warn(`[billing] Payment failed for user ${user._id} — grace period until ${user.gracePeriodEndsAt.toISOString()}.`);
   await sendPaymentFailedEmail(user);
 }
 

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The actual git repository root is one level above this project directory
+# (this checkout lives at <repo-root>/skripta/) — resolved via
+# `git rev-parse --show-toplevel` rather than a relative path, so this hook
+# works regardless of which directory `git commit` was run from.
+node "$(git rev-parse --show-toplevel)/skripta/scripts/scan-staged-secrets.mjs"

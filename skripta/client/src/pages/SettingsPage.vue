@@ -75,42 +75,6 @@
       </form>
     </section>
 
-    <!-- Connected accounts -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.connectedAccounts.title") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.connectedAccounts.description") }}</p>
-      <ul class="flex flex-col gap-2.5">
-        <li v-for="provider in ['google', 'github']" :key="provider" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-border-dark px-4 py-3">
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 capitalize">{{ provider }}</p>
-            <p class="text-xs text-slate-400 truncate" :title="connectedAccountEmail(provider)">{{ connectedAccountEmail(provider) || t("settings.connectedAccounts.notConnected") }}</p>
-          </div>
-          <button
-            v-if="connectedAccountEmail(provider)"
-            :disabled="disconnectingProvider === provider"
-            class="shrink-0 text-xs font-semibold text-danger hover:underline disabled:opacity-40"
-            @click="confirmDisconnect(provider)"
-          >
-            {{ disconnectingProvider === provider ? t("settings.connectedAccounts.disconnecting") : t("settings.connectedAccounts.disconnect") }}
-          </button>
-          <a v-else :href="`/api/auth/oauth/${provider}?intent=link`" class="shrink-0 text-xs font-semibold text-primary hover:underline">
-            {{ t("settings.connectedAccounts.connect") }}
-          </a>
-        </li>
-      </ul>
-    </section>
-
-    <Modal
-      :open="Boolean(disconnectTarget)"
-      :title="t('settings.connectedAccounts.disconnectConfirmTitle')"
-      :confirm-label="t('settings.connectedAccounts.disconnect')"
-      :loading="disconnectingProvider === disconnectTarget"
-      @close="disconnectTarget = null"
-      @confirm="doDisconnect"
-    >
-      {{ t("settings.connectedAccounts.disconnectConfirmBody", { provider: disconnectTarget }) }}
-    </Modal>
-
     <!-- Password -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
       <h3 class="font-display font-bold mb-1">{{ t("settings.changePassword") }}</h3>
@@ -246,59 +210,6 @@
       </div>
     </section>
 
-    <!-- Refer a friend -->
-    <section v-if="referral" class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.referral.title") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.referral.description") }}</p>
-      <div class="flex flex-wrap items-center gap-2">
-        <code class="rounded-lg bg-slate-50 dark:bg-white/5 px-3 py-2 text-sm font-mono font-semibold text-slate-800 dark:text-slate-100">{{ referral.code }}</code>
-        <button class="inline-flex items-center gap-1.5 rounded-lg border-2 border-slate-200 dark:border-border-dark px-3.5 py-1.5 text-xs font-semibold hover:border-slate-300 transition" @click="copyReferralLink">
-          {{ referralCopied ? t("settings.referral.copied") : t("settings.referral.copyLink") }}
-        </button>
-      </div>
-      <p v-if="referral.redemptions > 0" class="text-xs text-slate-400 mt-2.5">{{ t("settings.referral.redemptions", { count: referral.redemptions }) }}</p>
-    </section>
-
-    <!-- Support -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.support") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.supportDescription") }}</p>
-      <RouterLink to="/settings/support" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-border-dark hover:bg-slate-50 dark:hover:bg-white/5 transition">
-        {{ t("settings.openSupport") }}
-      </RouterLink>
-    </section>
-
-    <!-- Sessions -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.sessionsSection") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.sessionsSectionDescription") }}</p>
-      <RouterLink to="/settings/sessions" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-border-dark hover:bg-slate-50 dark:hover:bg-white/5 transition">
-        {{ t("settings.openSessions") }}
-      </RouterLink>
-    </section>
-
-    <!-- Appearance -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.appearance") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.appearanceDescription") }}</p>
-      <div class="flex gap-2">
-        <button
-          class="flex-1 flex flex-col items-center gap-1.5 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="!theme.dark ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
-          @click="theme.apply(false)"
-        >
-          <SunIcon class="w-5 h-5" /> {{ t("common.light") }}
-        </button>
-        <button
-          class="flex-1 flex flex-col items-center gap-1.5 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="theme.dark ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
-          @click="theme.apply(true)"
-        >
-          <MoonIcon class="w-5 h-5" /> {{ t("common.dark") }}
-        </button>
-      </div>
-    </section>
-
     <!-- Language -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
       <h3 class="font-display font-bold mb-1">{{ t("settings.language") }}</h3>
@@ -319,16 +230,6 @@
           Македонски
         </button>
       </div>
-    </section>
-
-    <!-- Export data -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.exportData.title") }}</h3>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.exportData.description") }}</p>
-      <button :disabled="exportingData" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-border-dark hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-40 transition" @click="doExportData">
-        <ArrowPathIcon v-if="exportingData" class="w-4 h-4 animate-spin" />
-        {{ exportingData ? t("settings.exportData.exporting") : t("settings.exportData.download") }}
-      </button>
     </section>
 
     <!-- Danger zone -->
@@ -358,10 +259,9 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, onMounted } from "vue";
+import { reactive, ref, computed, onMounted, onUnmounted } from "vue";
 import { useRouter, RouterLink } from "vue-router";
-import { SunIcon, MoonIcon, SparklesIcon, TrashIcon, ArrowPathIcon } from "@heroicons/vue/24/outline";
-import { useThemeStore } from "../stores/theme.js";
+import { SparklesIcon, TrashIcon, ArrowPathIcon } from "@heroicons/vue/24/outline";
 import { useAuthStore } from "../stores/auth.js";
 import { useBillingStore } from "../stores/billing.js";
 import { useUpgradeStore } from "../stores/upgrade.js";
@@ -373,7 +273,6 @@ import { api } from "../services/api.js";
 import CancelSubscriptionModal from "../components/CancelSubscriptionModal.vue";
 import Modal from "../components/ui/Modal.vue";
 
-const theme = useThemeStore();
 const auth = useAuthStore();
 const billing = useBillingStore();
 const upgrade = useUpgradeStore();
@@ -433,50 +332,6 @@ async function requestEmailChange() {
   }
 }
 
-const connectedAccounts = ref([]);
-function connectedAccountEmail(provider) {
-  return connectedAccounts.value.find((a) => a.provider === provider)?.email || null;
-}
-async function loadConnectedAccounts() {
-  try {
-    const res = await api.getConnectedAccounts();
-    connectedAccounts.value = res.connectedAccounts;
-  } catch (e) {
-    reportApiError(e);
-  }
-}
-const disconnectTarget = ref(null);
-const disconnectingProvider = ref(null);
-function confirmDisconnect(provider) {
-  disconnectTarget.value = provider;
-}
-async function doDisconnect() {
-  const provider = disconnectTarget.value;
-  disconnectTarget.value = null;
-  disconnectingProvider.value = provider;
-  try {
-    const res = await api.disconnectProvider(provider);
-    connectedAccounts.value = res.connectedAccounts;
-    toast.success(t("settings.connectedAccounts.disconnectedToast"));
-  } catch (e) {
-    reportApiError(e);
-  } finally {
-    disconnectingProvider.value = null;
-  }
-}
-
-const exportingData = ref(false);
-async function doExportData() {
-  exportingData.value = true;
-  try {
-    await api.exportData();
-  } catch (e) {
-    reportApiError(e);
-  } finally {
-    exportingData.value = false;
-  }
-}
-
 const resending = ref(false);
 const resendCooldown = ref(0);
 let resendCooldownTimer = null;
@@ -488,6 +343,7 @@ function startResendCooldown(seconds) {
     if (resendCooldown.value <= 0) clearInterval(resendCooldownTimer);
   }, 1000);
 }
+onUnmounted(() => clearInterval(resendCooldownTimer));
 async function resendVerification() {
   resending.value = true;
   try {
@@ -544,19 +400,6 @@ async function doManageBilling() {
   }
 }
 
-const referral = ref(null);
-const referralCopied = ref(false);
-async function copyReferralLink() {
-  try {
-    await navigator.clipboard.writeText(referral.value.shareUrl);
-    referralCopied.value = true;
-    setTimeout(() => (referralCopied.value = false), 2000);
-  } catch {
-    // Clipboard access can be denied by the browser — not worth surfacing
-    // as an error toast, the code is still visible to copy by hand.
-  }
-}
-
 onMounted(async () => {
   try {
     await billing.fetchSubscription();
@@ -564,12 +407,6 @@ onMounted(async () => {
   } catch (e) {
     reportApiError(e);
   }
-  try {
-    referral.value = await api.getReferral();
-  } catch (e) {
-    reportApiError(e);
-  }
-  await loadConnectedAccounts();
 });
 
 // A subscription that ran its full course (auto-downgraded to free by

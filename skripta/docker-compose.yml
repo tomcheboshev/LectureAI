@@ -1,0 +1,58 @@
+# Local dev/staging parity — NOT a production deployment manifest on its
+# own (no replica set for Mongo, no TLS termination, no secrets manager).
+# See docs/database-backup-strategy.md and docs/adr/0001-durable-job-queue.md
+# before using this topology for anything beyond local development or a
+# single-instance staging environment.
+#
+# Usage: `docker compose up --build`, then the app is at http://localhost:8080
+# (client/nginx, which reverse-proxies /api to the server container).
+#
+# server/.env must exist (copy server/.env.example) — MONGODB_URI within it
+# is overridden below to point at the "mongo" service by container DNS name,
+# since "localhost" inside the server container would mean the container
+# itself, not this compose network's Mongo service.
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  server:
+    build:
+      context: ./server
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/Study
+      PORT: "3000"
+    depends_on:
+      - mongo
+    volumes:
+      # Named volume (not a bind mount) for uploaded avatars — persists
+      # across container recreation in local dev. Per
+      # docs/adr/0002-avatar-object-storage.md, this still doesn't survive
+      # running more than one server instance; it's a local-dev
+      # convenience, not a scaling fix.
+      - server_uploads:/app/uploads
+    ports:
+      - "3000:3000"
+
+  client:
+    build:
+      context: ./client
+      args:
+        VITE_SITE_URL: ${VITE_SITE_URL:-https://example.com}
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo_data:
+  server_uploads:

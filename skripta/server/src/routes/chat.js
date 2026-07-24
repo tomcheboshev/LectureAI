@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { respondError } from "../utils/httpError.js";
 import { planLimits, upgradeError } from "../services/subscription.js";
 import { recordActivity } from "../services/analytics/activity.js";
+import { withLock } from "../utils/mutex.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -41,25 +42,33 @@ router.post("/:id", async (req, res) => {
       return res.status(400).json({ error: "Last message must be from the user." });
     }
 
-    const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId });
-    if (!doc) return res.status(404).json({ error: "Study package not found." });
+    // Quota check + reply + persisted chat_history update are wrapped in a
+    // per-package lock: without it, two concurrent messages to the same
+    // package (double-click, or two tabs) could both read the same
+    // sentCount before either save() commits, letting both through even at
+    // the limit. Locking per package (not per user) still lets a user chat
+    // in two different packages concurrently without waiting on each other.
+    const reply = await withLock(String(req.params.id), async () => {
+      const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId });
+      if (!doc) throw Object.assign(new Error("Study package not found."), { status: 404, userFacing: true });
 
-    const limits = planLimits(req.user.plan);
-    if (limits.maxChatMessagesPerPackage !== Infinity) {
-      const sentCount = (doc.chat_history || []).filter((m) => m.role === "user").length;
-      if (sentCount >= limits.maxChatMessagesPerPackage) {
-        throw upgradeError(
-          "chat_limit",
-          `You've reached the ${limits.maxChatMessagesPerPackage}-message AI Tutor limit on the ${req.user.plan} plan for this study package. Upgrade to Pro for unlimited chat.`,
-          { limit: limits.maxChatMessagesPerPackage, plan: req.user.plan }
-        );
+      const limits = planLimits(req.user.plan);
+      if (limits.maxChatMessagesPerPackage !== Infinity) {
+        const sentCount = (doc.chat_history || []).filter((m) => m.role === "user").length;
+        if (sentCount >= limits.maxChatMessagesPerPackage) {
+          throw upgradeError(
+            "chat_limit",
+            `You've reached the ${limits.maxChatMessagesPerPackage}-message AI Tutor limit on the ${req.user.plan} plan for this study package. Upgrade to Pro for unlimited chat.`,
+            { limit: limits.maxChatMessagesPerPackage, plan: req.user.plan }
+          );
+        }
       }
-    }
 
-    const reply = await chatAboutLecture(doc, clean);
-
-    doc.chat_history = [...clean, { role: "assistant", content: reply }].slice(-40);
-    await doc.save();
+      const aiReply = await chatAboutLecture(doc, clean);
+      doc.chat_history = [...clean, { role: "assistant", content: aiReply }].slice(-40);
+      await doc.save();
+      return aiReply;
+    });
     recordActivity(req.userId, "chatMessages");
 
     res.json({ reply });

@@ -1,3 +1,5 @@
+import { sleep } from "../utils/sleep.js";
+
 // Process-wide gate in front of every actual AI provider network call.
 //
 // A provider's own retry logic reacts to a 429 AFTER it happens. That's
@@ -34,10 +36,6 @@ function pruneExpired(now) {
 
 function currentTokenSum() {
   return tokenUsage.reduce((sum, e) => sum + e.tokens, 0);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function admit(estimatedTokens, label) {

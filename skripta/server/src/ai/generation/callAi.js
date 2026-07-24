@@ -54,10 +54,6 @@ export function assertNotTruncated(response, label) {
   }
 }
 
-export function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 // Builds a single provider-neutral "turn": the text prompt plus each
 // extracted image (in manifest order, matching the "IMG<n>" ids the
 // prompt's image manifest promised) — the model can only ground an

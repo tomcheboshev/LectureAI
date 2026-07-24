@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { COOKIES_SECURE } from "../utils/cookieSecurity.js";
 
 // Scoped CSRF protection via the double-submit-cookie pattern — no
 // server-side state store needed. This only matters for routes that mutate
@@ -21,7 +22,7 @@ export function issueCsrfCookie(res, maxAge) {
   const token = crypto.randomBytes(24).toString("hex");
   res.cookie(CSRF_COOKIE, token, {
     httpOnly: false, // must be readable by client JS — that's the entire double-submit mechanism
-    secure: process.env.NODE_ENV === "production",
+    secure: COOKIES_SECURE,
     sameSite: "lax",
     // Deliberately path:"/" — NOT scoped to "/api/auth" like the refresh
     // cookie. A browser only exposes a cookie to document.cookie on pages

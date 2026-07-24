@@ -3,7 +3,13 @@
 // dependency for something this small.
 
 function quote(value) {
-  const s = value === null || value === undefined ? "" : String(value);
+  let s = value === null || value === undefined ? "" : String(value);
+  // Neutralize spreadsheet formula injection: a cell whose content starts
+  // with one of these characters is interpreted as a formula/DDE command by
+  // Excel/LibreOffice/Google Sheets when the CSV is opened (e.g. a user's
+  // firstName of `=HYPERLINK(...)`) — prefixing with a single quote forces
+  // it to be read as literal text instead, the standard OWASP mitigation.
+  if (/^[=+\-@]/.test(s)) s = `'${s}`;
   if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

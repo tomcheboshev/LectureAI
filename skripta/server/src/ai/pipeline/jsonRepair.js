@@ -26,8 +26,25 @@ import { jsonrepair } from "jsonrepair";
 // re-visiting the second one) fixes that, while a lone invalid backslash —
 // the actual case this function exists for — still falls through to the
 // second alternative and gets doubled.
+// \t/\n/\r/\b/\f are each simultaneously (a) a valid single-char JSON escape
+// AND (b) the first letter of extremely common LaTeX macros (\times, \to,
+// \tan, \nabla, \newcommand, \begin, \bar, \frac, \forall, \rightarrow) —
+// found via this file's own test suite discovering that the original regex
+// (which unconditionally trusted any \[bfnrt] as "already a valid escape")
+// let these specific macros through untouched, and JSON.parse then silently
+// consumed e.g. "\t" as a real tab character, corrupting "\times" into a
+// literal TAB followed by "imes" with no parse error — the exact silent
+// corruption this whole file exists to prevent (see validateFormula's own
+// rejection of raw control characters for the downstream symptom). A
+// genuine, intentional tab/newline/etc. is never immediately followed by
+// another letter continuing a word — this content is either LaTeX or plain
+// description text, never a literal control character mid-word — so that's
+// the signal used to tell the two apart: \[bfnrt] followed by another
+// letter is treated as an under-escaped macro and doubled; \[bfnrt] NOT
+// followed by a letter (whitespace, punctuation, digit, end-of-string) is
+// trusted as a real intentional escape and left alone.
 export function fixInvalidJsonEscapes(text) {
-  return text.replace(/\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (match) => (match.length > 1 ? match : "\\\\"));
+  return text.replace(/\\(?:["\\/]|u[0-9a-fA-F]{4}|[bfnrt](?![a-zA-Z]))|\\/g, (match) => (match.length > 1 ? match : "\\\\"));
 }
 
 // Even in JSON mode, keep this extraction pass as a safety net — a

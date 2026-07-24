@@ -1,0 +1,71 @@
+name: CI
+
+# NOTE ON PATHS: the actual project (client/, server/, package.json) lives
+# in the `skripta/` subdirectory of this repository, not at the repo root —
+# every working-directory below is prefixed accordingly. GitHub only ever
+# discovers workflows under .github/workflows/ at the true repository root
+# (here), regardless of where the project itself lives.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  secrets-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans full history, not just the current diff
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  server:
+    name: Server (test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: skripta/server/package-lock.json
+      - name: Install dependencies
+        working-directory: skripta/server
+        run: npm ci
+      - name: Run tests
+        working-directory: skripta/server
+        # Not required by the current suite when it was first written
+        # (pure-logic modules only) but the suite now also boots the full
+        # app (auth-lifecycle/webhook/ownership-scoping integration tests),
+        # which reads these at module-evaluation time.
+        env:
+          JWT_ACCESS_SECRET: ci-test-secret-not-for-real-use
+          JWT_REFRESH_SECRET: ci-test-secret-not-for-real-use-2
+        run: npm test
+
+  client:
+    name: Client (build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: skripta/client/package-lock.json
+      - name: Install dependencies
+        working-directory: skripta/client
+        run: npm ci
+      - name: Build (includes SSR prerender pass)
+        working-directory: skripta/client
+        # Placeholder value — the real production domain is injected at
+        # actual deploy-build time (see production_tasks.md's SEO category).
+        # This job only needs the build to succeed, not a correct sitemap.
+        env:
+          VITE_SITE_URL: https://example.com
+        run: npm run build

@@ -29,9 +29,12 @@ import {
 } from "../services/extract.js";
 import QuizAttempt from "../models/QuizAttempt.js";
 import FlashcardReview from "../models/FlashcardReview.js";
+import AiUsage from "../models/AiUsage.js";
 import { recordActivity } from "../services/analytics/activity.js";
 import { withTimeout } from "../utils/withTimeout.js";
 import { logError } from "../utils/logger.js";
+import { withLock } from "../utils/mutex.js";
+import { uploadConcurrencyGate } from "../middleware/uploadConcurrencyGate.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -488,14 +491,18 @@ router.post("/generate", async (req, res) => {
     const titleError = validateTitleAndSubject(video_title, subject);
     if (titleError) return res.status(400).json({ error: titleError });
 
-    await assertPackageLimit(req.userId, req.user.plan);
-
-    const doc = await StudyPackage.create({
-      owner: req.userId,
-      status: "queued",
-      progress: 0,
-      metadata: { video_title: video_title || "Generating…", subject },
-      source: { type: "transcript" },
+    // assertPackageLimit + create are wrapped in a per-user lock so two
+    // concurrent requests (multi-tab, or a scripted burst) can't both pass
+    // the count check before either commits — see utils/mutex.js.
+    const doc = await withLock(String(req.userId), async () => {
+      await assertPackageLimit(req.userId, req.user.plan);
+      return StudyPackage.create({
+        owner: req.userId,
+        status: "queued",
+        progress: 0,
+        metadata: { video_title: video_title || "Generating…", subject },
+        source: { type: "transcript" },
+      });
     });
 
     enqueue(() => runTranscriptGeneration(doc._id, req.userId, { video_title, subject, difficulty, transcript }), {
@@ -518,14 +525,15 @@ router.post("/from-youtube", async (req, res) => {
     const titleError = validateTitleAndSubject(video_title, subject);
     if (titleError) return res.status(400).json({ error: titleError });
 
-    await assertPackageLimit(req.userId, req.user.plan);
-
-    const doc = await StudyPackage.create({
-      owner: req.userId,
-      status: "queued",
-      progress: 0,
-      metadata: { video_title: video_title || "Generating…", subject },
-      source: { type: "youtube", url },
+    const doc = await withLock(String(req.userId), async () => {
+      await assertPackageLimit(req.userId, req.user.plan);
+      return StudyPackage.create({
+        owner: req.userId,
+        status: "queued",
+        progress: 0,
+        metadata: { video_title: video_title || "Generating…", subject },
+        source: { type: "youtube", url },
+      });
     });
 
     enqueue(() => runYoutubeGeneration(doc._id, req.userId, { url, subject, difficulty, video_title }), {
@@ -540,7 +548,7 @@ router.post("/from-youtube", async (req, res) => {
 });
 
 // POST /api/packages/from-files  multipart: files[] (1-N, plan-limited), video_title?, subject?, difficulty?
-router.post("/from-files", upload.array("files", HARD_FILE_COUNT_CAP), async (req, res) => {
+router.post("/from-files", uploadConcurrencyGate, upload.array("files", HARD_FILE_COUNT_CAP), async (req, res) => {
   try {
     const files = req.files || [];
     console.log(`[pipeline] Uploading: ${files.length} file(s) received from user ${req.userId} (${files.map((f) => f.originalname).join(", ")})`);
@@ -576,14 +584,15 @@ router.post("/from-files", upload.array("files", HARD_FILE_COUNT_CAP), async (re
     const titleError = validateTitleAndSubject(video_title, subject);
     if (titleError) return res.status(400).json({ error: titleError });
 
-    await assertPackageLimit(req.userId, req.user.plan);
-
-    const doc = await StudyPackage.create({
-      owner: req.userId,
-      status: "queued",
-      progress: 0,
-      metadata: { video_title: video_title || files[0].originalname.replace(/\.[^.]+$/, ""), subject },
-      source: { type: "mixed" },
+    const doc = await withLock(String(req.userId), async () => {
+      await assertPackageLimit(req.userId, req.user.plan);
+      return StudyPackage.create({
+        owner: req.userId,
+        status: "queued",
+        progress: 0,
+        metadata: { video_title: video_title || files[0].originalname.replace(/\.[^.]+$/, ""), subject },
+        source: { type: "mixed" },
+      });
     });
 
     enqueue(() => runFilesGeneration(doc._id, req.userId, { files, video_title, subject, difficulty }), {
@@ -673,14 +682,15 @@ router.post("/:id/duplicate", async (req, res) => {
       return res.status(400).json({ error: "Only a fully generated study package can be duplicated." });
     }
 
-    await assertPackageLimit(req.userId, req.user.plan);
-
     const { _id, createdAt, updatedAt, chat_history, ...rest } = original;
-    const copy = await StudyPackage.create({
-      ...rest,
-      owner: req.userId,
-      chat_history: [],
-      metadata: { ...original.metadata, video_title: `${original.metadata?.video_title || "Untitled"} (copy)` },
+    const copy = await withLock(String(req.userId), async () => {
+      await assertPackageLimit(req.userId, req.user.plan);
+      return StudyPackage.create({
+        ...rest,
+        owner: req.userId,
+        chat_history: [],
+        metadata: { ...original.metadata, video_title: `${original.metadata?.video_title || "Untitled"} (copy)` },
+      });
     });
     res.status(201).json(copy);
   } catch (err) {
@@ -887,11 +897,22 @@ router.post("/:id/flashcard-reviews", async (req, res) => {
   }
 });
 
-// DELETE /api/packages/:id
+// DELETE /api/packages/:id — also removes every QuizAttempt/FlashcardReview/
+// AiUsage record that referenced this package. Previously these were left
+// behind as orphans (unbounded, silent growth with no cleanup mechanism) —
+// scoped to `owner: req.userId` too even though `package` alone would be
+// unique enough, purely defense-in-depth so a cascade delete can never
+// touch another user's rows even if a `package` value were ever somehow
+// shared/reused.
 router.delete("/:id", async (req, res) => {
   try {
     const doc = await StudyPackage.findOneAndDelete({ _id: req.params.id, owner: req.userId });
     if (!doc) return res.status(404).json({ error: "Study package not found." });
+    await Promise.all([
+      QuizAttempt.deleteMany({ package: doc._id, owner: req.userId }),
+      FlashcardReview.deleteMany({ package: doc._id, owner: req.userId }),
+      AiUsage.deleteMany({ package: doc._id, owner: req.userId }),
+    ]);
     res.json({ ok: true });
   } catch {
     res.status(400).json({ error: "Invalid id." });
