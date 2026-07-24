@@ -5,9 +5,14 @@
         <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white">{{ t("nav.dashboard") }}</h1>
         <p class="text-slate-500 dark:text-slate-400 mt-1">{{ t("dashboard.subtitle") }}</p>
       </div>
-      <RouterLink to="/new" class="sm:hidden inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">
-        <PlusIcon class="w-4 h-4" /> {{ t("nav.newPackage") }}
-      </RouterLink>
+      <div class="flex items-center gap-4">
+        <RouterLink to="/trash" class="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
+          <TrashIcon class="w-4 h-4" /> {{ t("trash.title") }}
+        </RouterLink>
+        <RouterLink to="/new" class="sm:hidden inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">
+          <PlusIcon class="w-4 h-4" /> {{ t("nav.newPackage") }}
+        </RouterLink>
+      </div>
     </div>
 
     <div v-if="!loading && !error" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
@@ -125,7 +130,7 @@ import { ref, computed, onMounted } from "vue";
 import { RouterLink } from "vue-router";
 import {
   PlusIcon, RectangleStackIcon, QuestionMarkCircleIcon,
-  Squares2X2Icon, AcademicCapIcon, MagnifyingGlassIcon, ArrowRightIcon, ArrowPathIcon,
+  Squares2X2Icon, AcademicCapIcon, MagnifyingGlassIcon, ArrowRightIcon, ArrowPathIcon, TrashIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";

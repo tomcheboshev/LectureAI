@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import app from "./app.js";
 import { reconcileStrandedJobs } from "./services/reconcileJobs.js";
 import { purgeExpiredDeletions } from "./services/auth/deletion.js";
+import { purgeDeletedPackages } from "./services/packageDeletion.js";
 import { logger } from "./utils/logger.js";
 
 // Without these, Node's default behavior for an unhandled promise rejection
@@ -113,8 +114,10 @@ async function start() {
   // instead of once — a scheduled-for-deletion account must actually get
   // purged even if nothing else ever triggers a check for it.
   await purgeExpiredDeletions().catch((err) => logger.error({ err }, "Initial purge-expired-deletions failed"));
+  await purgeDeletedPackages().catch((err) => logger.error({ err }, "Initial purge-deleted-packages failed"));
   setInterval(() => {
     purgeExpiredDeletions().catch((err) => logger.error({ err }, "Scheduled purge-expired-deletions failed"));
+    purgeDeletedPackages().catch((err) => logger.error({ err }, "Scheduled purge-deleted-packages failed"));
   }, 60 * 60 * 1000);
 
   server = app.listen(PORT, () => logger.info(`API on http://localhost:${PORT}`));

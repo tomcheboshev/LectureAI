@@ -15,6 +15,7 @@ export const routes = [
   { path: "/verify-email-change/:token", name: "verify-email-change", component: () => import("../pages/VerifyEmailChangePage.vue"), meta: { layout: "landing" } },
   { path: "/oauth/callback", name: "oauth-callback", component: () => import("../pages/OAuthCallbackPage.vue"), meta: { layout: "landing" } },
   { path: "/dashboard", name: "dashboard", component: () => import("../pages/DashboardPage.vue"), meta: { requiresAuth: true } },
+  { path: "/trash", name: "trash", component: () => import("../pages/TrashPage.vue"), meta: { requiresAuth: true } },
   { path: "/analytics", name: "analytics", component: () => import("../pages/AnalyticsPage.vue"), meta: { requiresAuth: true } },
   { path: "/new", name: "upload", component: () => import("../pages/UploadPage.vue"), meta: { requiresAuth: true } },
   { path: "/package/:id", name: "package", component: () => import("../pages/StudyPackagePage.vue"), props: true, meta: { requiresAuth: true } },

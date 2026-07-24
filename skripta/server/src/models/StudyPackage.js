@@ -9,6 +9,17 @@ const StudyPackageSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: "User", required: true },
 
+    // Soft-delete: null while active. DELETE /api/packages/:id sets this
+    // instead of actually deleting — mirrors User's own
+    // deletionScheduledAt-with-reactivate pattern (services/auth/deletion.js)
+    // rather than the previous immediate, unrecoverable hard delete. Every
+    // normal list/get query filters `deletedAt: null`; the trash-list route
+    // is the one place that queries the opposite. services/packageDeletion.js's
+    // purgeDeletedPackages() hard-deletes (with the same QuizAttempt/
+    // FlashcardReview/AiUsage cascade the old immediate-delete used to do
+    // inline) once 30 days have passed.
+    deletedAt: { type: Date, default: null, index: true },
+
     // Generation runs asynchronously (extract -> generate -> save); the
     // frontend polls GET /:id/status while this progresses.
     status: {
@@ -86,9 +97,12 @@ const StudyPackageSchema = new Schema(
   { timestamps: true }
 );
 
-// GET /api/packages queries find({owner}).sort({createdAt: -1}) — a
-// compound index (owner prefix also covers owner-only lookups, so the old
-// single-field index on owner is redundant now).
-StudyPackageSchema.index({ owner: 1, createdAt: -1 });
+// GET /api/packages queries find({owner, deletedAt: null}).sort({createdAt:
+// -1}) — deletedAt included in the compound index (not just a separate
+// index on it) since it's an equality filter on every normal list/get
+// query now that soft-delete exists; the owner-prefix still covers plain
+// owner-only lookups too, so the old single-field index on owner stays
+// redundant.
+StudyPackageSchema.index({ owner: 1, deletedAt: 1, createdAt: -1 });
 
 export default mongoose.model("StudyPackage", StudyPackageSchema);

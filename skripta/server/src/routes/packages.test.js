@@ -30,48 +30,136 @@ beforeEach(async () => {
   await Promise.all([User.deleteMany({}), StudyPackage.deleteMany({}), QuizAttempt.deleteMany({}), FlashcardReview.deleteMany({}), AiUsage.deleteMany({})]);
 });
 
-// Goes through the real DELETE /api/packages/:id HTTP route (not a
-// reimplementation of its query logic) — this is what actually proves the
-// route handler itself cascades correctly, not just that the underlying
-// Mongoose queries work in isolation.
-describe("DELETE /api/packages/:id cascades to related records", () => {
-  it("deletes QuizAttempt/FlashcardReview/AiUsage rows that referenced the deleted package, and nothing else's", async () => {
-    const user = await User.create({ firstName: "A", lastName: "B", email: "cascade@example.com", passwordHash: "x" });
+// Goes through the real HTTP routes (not a reimplementation of their query
+// logic) — this is what actually proves the route handlers themselves
+// behave correctly, not just that the underlying Mongoose queries work in
+// isolation. DELETE is a soft-delete (sets deletedAt) since the "add a
+// soft-delete/recycle-bin option for study packages" task — the actual
+// cascade-delete of QuizAttempt/FlashcardReview/AiUsage now happens later,
+// in services/packageDeletion.test.js, once the 30-day trash window
+// elapses, not immediately here.
+describe("DELETE /api/packages/:id — soft delete", () => {
+  it("sets deletedAt instead of removing the package or its child records", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "softdel@example.com", passwordHash: "x" });
     const token = signAccessToken(user._id);
-
     const pkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "T" } });
-    const otherPkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Other" } });
-
     await QuizAttempt.create({ owner: user._id, package: pkg._id, answers: [], score: 1, total: 1, scorePct: 100 });
-    await FlashcardReview.create({ owner: user._id, package: pkg._id, cardIndex: 0, front: "F", known: true });
-    await AiUsage.create({ owner: user._id, package: pkg._id, kind: "generate", model: "test-model", promptTokens: 1, candidatesTokens: 1, totalTokens: 2 });
-    // A record referencing a DIFFERENT package must survive the delete —
-    // proves the cascade is scoped to the deleted package's id, not a blind
-    // "delete everything this user owns."
-    await QuizAttempt.create({ owner: user._id, package: otherPkg._id, answers: [], score: 1, total: 1, scorePct: 100 });
 
     const res = await request(app).delete(`/api/packages/${pkg._id}`).set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
 
-    expect(await StudyPackage.findById(pkg._id)).toBeNull();
-    expect(await QuizAttempt.countDocuments({ package: pkg._id })).toBe(0);
-    expect(await FlashcardReview.countDocuments({ package: pkg._id })).toBe(0);
-    expect(await AiUsage.countDocuments({ package: pkg._id })).toBe(0);
-    // The other package and its own record are untouched.
-    expect(await StudyPackage.findById(otherPkg._id)).toBeTruthy();
-    expect(await QuizAttempt.countDocuments({ package: otherPkg._id })).toBe(1);
+    const stored = await StudyPackage.findById(pkg._id).lean();
+    expect(stored).not.toBeNull();
+    expect(stored.deletedAt).toBeInstanceOf(Date);
+    expect(await QuizAttempt.countDocuments({ package: pkg._id })).toBe(1); // untouched — deferred to purge
   });
 
-  it("404s (and cascades nothing) for a non-owned package", async () => {
+  it("404s (and changes nothing) for a non-owned package", async () => {
     const owner = await User.create({ firstName: "Owner", lastName: "X", email: "owner2@example.com", passwordHash: "x" });
     const intruder = await User.create({ firstName: "Intruder", lastName: "X", email: "intruder2@example.com", passwordHash: "x" });
     const pkg = await StudyPackage.create({ owner: owner._id, status: "completed", metadata: { video_title: "T" } });
-    await QuizAttempt.create({ owner: owner._id, package: pkg._id, answers: [], score: 1, total: 1, scorePct: 100 });
 
     const res = await request(app).delete(`/api/packages/${pkg._id}`).set("Authorization", `Bearer ${signAccessToken(intruder._id)}`);
     expect(res.status).toBe(404);
-    expect(await StudyPackage.findById(pkg._id)).toBeTruthy();
-    expect(await QuizAttempt.countDocuments({ package: pkg._id })).toBe(1);
+    expect((await StudyPackage.findById(pkg._id).lean()).deletedAt).toBeNull();
+  });
+
+  it("404s on a second delete of an already-deleted package, rather than resetting its deletedAt timestamp", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "softdel2@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    const pkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "T" }, deletedAt: new Date(Date.now() - 60000) });
+
+    const res = await request(app).delete(`/api/packages/${pkg._id}`).set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("Soft-deleted packages are excluded from normal list/get, visible only in trash", () => {
+  it("GET /api/packages excludes soft-deleted packages", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "list1@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Active" } });
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Deleted" }, deletedAt: new Date() });
+
+    const res = await request(app).get("/api/packages").set("Authorization", `Bearer ${token}`);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].metadata.video_title).toBe("Active");
+  });
+
+  it("GET /api/packages/stats excludes soft-deleted packages from every count", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "stats3@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Active" }, quiz: [{ question: "Q" }] });
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Deleted" }, quiz: [{ question: "Q1" }, { question: "Q2" }], deletedAt: new Date() });
+
+    const res = await request(app).get("/api/packages/stats").set("Authorization", `Bearer ${token}`);
+    expect(res.body.totalPackages).toBe(1);
+    expect(res.body.totalQuiz).toBe(1);
+  });
+
+  it("GET /api/packages/:id 404s for a soft-deleted package, same as if it didn't exist", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "get1@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    const pkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "T" }, deletedAt: new Date() });
+
+    const res = await request(app).get(`/api/packages/${pkg._id}`).set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(404);
+  });
+
+  it("GET /api/packages/trash lists only soft-deleted packages, newest-deleted first", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "trash1@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Active" } });
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Older delete" }, deletedAt: new Date(Date.now() - 60000) });
+    await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "Newer delete" }, deletedAt: new Date() });
+
+    const res = await request(app).get("/api/packages/trash").set("Authorization", `Bearer ${token}`);
+    expect(res.body.items).toHaveLength(2);
+    expect(res.body.items[0].metadata.video_title).toBe("Newer delete");
+    expect(res.body.items[1].metadata.video_title).toBe("Older delete");
+  });
+
+  it("GET /api/packages/trash never returns another user's deleted packages", async () => {
+    const owner = await User.create({ firstName: "Owner", lastName: "X", email: "trashowner@example.com", passwordHash: "x" });
+    const intruder = await User.create({ firstName: "Intruder", lastName: "X", email: "trashintruder@example.com", passwordHash: "x" });
+    await StudyPackage.create({ owner: owner._id, status: "completed", metadata: { video_title: "T" }, deletedAt: new Date() });
+
+    const res = await request(app).get("/api/packages/trash").set("Authorization", `Bearer ${signAccessToken(intruder._id)}`);
+    expect(res.body.items).toHaveLength(0);
+  });
+});
+
+describe("POST /api/packages/:id/restore", () => {
+  it("clears deletedAt, making the package reappear in the normal list", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "restore1@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    const pkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "T" }, deletedAt: new Date() });
+
+    const res = await request(app).post(`/api/packages/${pkg._id}/restore`).set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect((await StudyPackage.findById(pkg._id).lean()).deletedAt).toBeNull();
+
+    const list = await request(app).get("/api/packages").set("Authorization", `Bearer ${token}`);
+    expect(list.body.items).toHaveLength(1);
+  });
+
+  it("404s for a package that isn't actually deleted", async () => {
+    const user = await User.create({ firstName: "A", lastName: "B", email: "restore2@example.com", passwordHash: "x" });
+    const token = signAccessToken(user._id);
+    const pkg = await StudyPackage.create({ owner: user._id, status: "completed", metadata: { video_title: "T" } });
+
+    const res = await request(app).post(`/api/packages/${pkg._id}/restore`).set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(404);
+  });
+
+  it("404s for another user's deleted package", async () => {
+    const owner = await User.create({ firstName: "Owner", lastName: "X", email: "restoreowner@example.com", passwordHash: "x" });
+    const intruder = await User.create({ firstName: "Intruder", lastName: "X", email: "restoreintruder@example.com", passwordHash: "x" });
+    const pkg = await StudyPackage.create({ owner: owner._id, status: "completed", metadata: { video_title: "T" }, deletedAt: new Date() });
+
+    const res = await request(app).post(`/api/packages/${pkg._id}/restore`).set("Authorization", `Bearer ${signAccessToken(intruder._id)}`);
+    expect(res.status).toBe(404);
+    expect((await StudyPackage.findById(pkg._id).lean()).deletedAt).not.toBeNull();
   });
 });

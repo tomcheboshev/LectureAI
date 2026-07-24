@@ -78,7 +78,7 @@
     </RouterLink>
 
     <Modal :open="confirmDelete" :title="t('studyPackage.deleteModal.title')" :confirm-label="t('common.delete')" @close="confirmDelete = false" @confirm="doDelete">
-      {{ t("common.cannotBeUndone") }}
+      {{ t("studyPackage.deleteModal.body") }}
     </Modal>
   </div>
 </template>

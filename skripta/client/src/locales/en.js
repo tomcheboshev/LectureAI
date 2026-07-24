@@ -422,6 +422,18 @@ export default {
     loadMore: "Load more",
     loadingMore: "Loading…",
   },
+  trash: {
+    title: "Recently deleted",
+    subtitle: "Deleted study packages are kept for 30 days before they're permanently removed.",
+    emptyTitle: "Nothing here",
+    emptyBody: "Deleted study packages show up here for 30 days, with the option to restore them.",
+    untitled: "Untitled package",
+    deletedOn: "Deleted {date}",
+    purgesIn: { one: "removed in {days} day", other: "removed in {days} days" },
+    restore: "Restore",
+    restoring: "Restoring…",
+    restoredToast: "Study package restored.",
+  },
   analytics: {
     title: "Analytics",
     subtitle: "Your study activity and progress at a glance.",
@@ -697,6 +709,7 @@ export default {
     },
     deleteModal: {
       title: "Delete this study package?",
+      body: "It'll move to Recently Deleted for 30 days, where you can restore it — after that it's gone for good.",
     },
     emptySection: {
       title: "Nothing here yet",

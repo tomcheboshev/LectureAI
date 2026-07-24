@@ -494,7 +494,7 @@
     @close="confirmDelete = false"
     @confirm="remove"
   >
-    {{ t("common.cannotBeUndone") }}
+    {{ t("studyPackage.deleteModal.body") }}
   </Modal>
 </template>
 

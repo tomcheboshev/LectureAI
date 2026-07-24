@@ -406,10 +406,14 @@ router.post("/change-password", requireAuth, async (req, res) => {
 // GET /api/auth/me
 router.get("/me", requireAuth, async (req, res) => {
   try {
+    // deletedAt: null on both — a soft-deleted package (routes/packages.js)
+    // shouldn't count against the plan's package limit or the displayed
+    // storage usage; deleting a package is supposed to free that up
+    // immediately, not only after the 30-day trash window actually purges it.
     const [packageCount, storageAgg] = await Promise.all([
-      StudyPackage.countDocuments({ owner: req.userId }),
+      StudyPackage.countDocuments({ owner: req.userId, deletedAt: null }),
       StudyPackage.aggregate([
-        { $match: { owner: req.userId } },
+        { $match: { owner: req.userId, deletedAt: null } },
         { $project: { size: { $strLenCP: { $ifNull: ["$raw_transcript", ""] } } } },
         { $group: { _id: null, total: { $sum: "$size" } } },
       ]),

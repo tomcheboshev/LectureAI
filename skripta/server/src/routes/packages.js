@@ -30,7 +30,6 @@ import {
 } from "../services/extract.js";
 import QuizAttempt from "../models/QuizAttempt.js";
 import FlashcardReview from "../models/FlashcardReview.js";
-import AiUsage from "../models/AiUsage.js";
 import { recordActivity } from "../services/analytics/activity.js";
 import { withTimeout } from "../utils/withTimeout.js";
 import { logError } from "../utils/logger.js";
@@ -75,8 +74,10 @@ async function assertPackageLimit(ownerId, plan) {
   if (limits.maxPackages === Infinity) return;
   // Failed generations don't count against the quota — a package that never
   // produced usable content shouldn't permanently occupy one of the user's
-  // limited slots.
-  const count = await StudyPackage.countDocuments({ owner: ownerId, status: { $ne: "failed" } });
+  // limited slots. Soft-deleted packages don't either — deleting a package
+  // is supposed to free up the slot immediately, not just after the
+  // 30-day trash window (services/packageDeletion.js) actually purges it.
+  const count = await StudyPackage.countDocuments({ owner: ownerId, status: { $ne: "failed" }, deletedAt: null });
   if (count >= limits.maxPackages) {
     throw upgradeError(
       "package_limit",
@@ -677,7 +678,7 @@ const PACKAGES_PAGE_SIZE_MAX = 200;
 router.get("/", async (req, res) => {
   const limit = Math.min(PACKAGES_PAGE_SIZE_MAX, Math.max(1, Number(req.query.limit) || PACKAGES_PAGE_SIZE_DEFAULT));
   const cursorDate = req.query.cursor ? new Date(req.query.cursor) : null;
-  const query = { owner: req.userId };
+  const query = { owner: req.userId, deletedAt: null };
   if (cursorDate && !Number.isNaN(cursorDate.getTime())) {
     query.createdAt = { $lt: cursorDate };
   }
@@ -725,7 +726,7 @@ router.get("/", async (req, res) => {
 // through instead of just being unbounded-with-extra-steps.
 router.get("/stats", async (req, res) => {
   const [agg] = await StudyPackage.aggregate([
-    { $match: { owner: req.userId } },
+    { $match: { owner: req.userId, deletedAt: null } },
     {
       $group: {
         _id: null,
@@ -745,10 +746,25 @@ router.get("/stats", async (req, res) => {
   });
 });
 
-// GET /api/packages/:id
+// GET /api/packages/trash — soft-deleted packages still within their
+// 30-day recovery window (see StudyPackage.deletedAt's own comment).
+// Registered before /:id so "trash" is never matched as an :id param.
+router.get("/trash", async (req, res) => {
+  const docs = await StudyPackage.find(
+    { owner: req.userId, deletedAt: { $ne: null } },
+    { metadata: 1, createdAt: 1, deletedAt: 1, source: 1, status: 1 }
+  )
+    .sort({ deletedAt: -1 })
+    .lean();
+  res.json({ items: docs });
+});
+
+// GET /api/packages/:id — deletedAt: null so a soft-deleted package 404s
+// for normal access, same as if it didn't exist; only the /trash route
+// above and /:id/restore below can see or act on it.
 router.get("/:id", async (req, res) => {
   try {
-    const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId }).lean();
+    const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId, deletedAt: null }).lean();
     if (!doc) return res.status(404).json({ error: "Study package not found." });
     res.json(doc);
   } catch {
@@ -1001,22 +1017,39 @@ router.post("/:id/flashcard-reviews", async (req, res) => {
   }
 });
 
-// DELETE /api/packages/:id — also removes every QuizAttempt/FlashcardReview/
-// AiUsage record that referenced this package. Previously these were left
-// behind as orphans (unbounded, silent growth with no cleanup mechanism) —
-// scoped to `owner: req.userId` too even though `package` alone would be
-// unique enough, purely defense-in-depth so a cascade delete can never
-// touch another user's rows even if a `package` value were ever somehow
-// shared/reused.
+// DELETE /api/packages/:id — soft-delete (sets deletedAt), not an
+// immediate hard delete. The package (and its QuizAttempt/FlashcardReview/
+// AiUsage records, left intact for now — a real restore should bring
+// study progress back too, not just the package shell) stays recoverable
+// via POST /:id/restore for 30 days; services/packageDeletion.js's
+// purgeDeletedPackages() does the actual cascade-delete once that window
+// elapses. `deletedAt: null` in the filter makes an already-deleted
+// package 404 here too, rather than letting a second DELETE silently
+// reset its deletion timestamp.
 router.delete("/:id", async (req, res) => {
   try {
-    const doc = await StudyPackage.findOneAndDelete({ _id: req.params.id, owner: req.userId });
+    const doc = await StudyPackage.findOneAndUpdate(
+      { _id: req.params.id, owner: req.userId, deletedAt: null },
+      { deletedAt: new Date() }
+    );
     if (!doc) return res.status(404).json({ error: "Study package not found." });
-    await Promise.all([
-      QuizAttempt.deleteMany({ package: doc._id, owner: req.userId }),
-      FlashcardReview.deleteMany({ package: doc._id, owner: req.userId }),
-      AiUsage.deleteMany({ package: doc._id, owner: req.userId }),
-    ]);
+    res.json({ ok: true });
+  } catch {
+    res.status(400).json({ error: "Invalid id." });
+  }
+});
+
+// POST /api/packages/:id/restore — undoes a soft-delete within the
+// 30-day window. Once purgeDeletedPackages() has actually hard-deleted a
+// package, this 404s same as any other unknown id.
+router.post("/:id/restore", async (req, res) => {
+  try {
+    const doc = await StudyPackage.findOneAndUpdate(
+      { _id: req.params.id, owner: req.userId, deletedAt: { $ne: null } },
+      { deletedAt: null },
+      { new: true }
+    ).lean();
+    if (!doc) return res.status(404).json({ error: "Study package not found in trash." });
     res.json({ ok: true });
   } catch {
     res.status(400).json({ error: "Invalid id." });

@@ -162,6 +162,8 @@ export const api = {
   duplicatePackage: (id) => http.post(`/packages/${id}/duplicate`).then((r) => r.data),
   retryPackage: (id) => http.post(`/packages/${id}/retry`).then((r) => r.data),
   deletePackage: (id) => http.delete(`/packages/${id}`).then((r) => r.data),
+  listTrash: () => http.get("/packages/trash").then((r) => r.data),
+  restorePackage: (id) => http.post(`/packages/${id}/restore`).then((r) => r.data),
   generate: (payload) => http.post("/packages/generate", payload).then((r) => r.data),
   generateFromYoutube: (payload) => http.post("/packages/from-youtube", payload).then((r) => r.data),
   generateFromFiles: (formData, onUploadProgress) =>

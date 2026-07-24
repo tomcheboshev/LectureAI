@@ -32,7 +32,7 @@ router.get("/", async (req, res) => {
       DailyActivity.find({ owner: ownerId, date: { $gte: since } }, "-_id date quizAttempts flashcardReviews packagesGenerated chatMessages")
         .sort({ date: 1 })
         .lean(),
-      StudyPackage.countDocuments({ owner: ownerId, status: { $ne: "failed" } }),
+      StudyPackage.countDocuments({ owner: ownerId, status: { $ne: "failed" }, deletedAt: null }),
       QuizAttempt.aggregate([
         { $match: { owner: ownerId } },
         { $group: { _id: null, totalAttempts: { $sum: 1 }, averageScorePct: { $avg: "$scorePct" } } },
