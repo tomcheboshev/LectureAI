@@ -962,6 +962,7 @@ export default {
       subtitle: "Тикети поднесени од корисници и вашите внатрешни белешки.",
       emptyTitle: "Нема тикети",
       emptyBody: "Нема тикети што одговараат на овој филтер.",
+      deletedAccount: "Избришана сметка",
       internalNotes: "Внатрешни белешки",
       addNotePlaceholder: "Додади внатрешна белешка…",
       addNote: "Додади",

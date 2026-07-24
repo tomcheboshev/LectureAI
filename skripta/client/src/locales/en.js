@@ -964,6 +964,7 @@ export default {
       subtitle: "User-filed tickets and your internal notes.",
       emptyTitle: "No tickets",
       emptyBody: "No support tickets match this filter.",
+      deletedAccount: "Deleted account",
       internalNotes: "Internal notes",
       addNotePlaceholder: "Add an internal note…",
       addNote: "Add",

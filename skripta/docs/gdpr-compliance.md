@@ -40,13 +40,11 @@ own study package — never used to train models, shared between users, or repur
 | `AiUsage` (for packages that still exist) | **Unbounded today** — deliberate, not an oversight: it has real long-term analytics/cost-history value, so the plan is periodic archival rather than deletion, not a TTL. **Blocked**: archival needs object storage, which doesn't exist in this app yet (the same underlying gap as ADR-0002, just not avatar-specific) | Tracked as an open item in `production_tasks.md`'s Database category |
 | `ProcessedWebhookEvent` (Stripe idempotency records) | 30-day TTL index | Auto-expires; not personal data itself, only a Stripe event ID |
 | `DailyActivity` (streaks) | Indefinite while the account is active; deleted with the account | Small per-user-per-day documents; no independent retention concern beyond the account's own |
-| `SupportTicket`, `ContactMessage` | Indefinite | Legitimate business need to retain a support history; **not currently deleted alongside account deletion** — flagged here as a real gap, not yet a resolved policy: a deleted account's past support tickets currently outlive the account. Worth an explicit decision (anonymize vs. delete vs. retain) rather than the current default-indefinite non-decision |
+| `SupportTicket` | Content: **2-year TTL index**. Identity link: severed immediately at account-purge time (`purgeExpiredDeletions()` unsets `owner`) | Anonymized, not deleted — real support-history value the ticket filer's identity doesn't need to remain attached to |
+| `ContactMessage` | **2-year TTL index** | No `owner` field exists at all (unauthenticated public form) — not structurally tied to an account, so no purge-time action applies, only the TTL bound |
 | `AdminActionLog` | Indefinite | Legal/accountability audit trail — deliberately not time-limited, matches how audit logs are conventionally treated |
 | `Invoice` | Indefinite | Mirrors Stripe records; typically also has its own tax/accounting-driven retention requirement independent of this app's own policy (jurisdiction-dependent, not decided here) |
 | Refresh token sessions (`User.refreshTokens`) | 30 days ("remember me") / 1 day (default) TTL per session, capped at 10 concurrent, oldest evicted | Already covered above under session metadata, repeated here for completeness of this table specifically |
-
-**Honest gap surfaced by writing this table, not previously tracked**: `SupportTicket`/`ContactMessage` records are not covered by the account-deletion cascade at all — a user who deletes their account today still has their support history retained indefinitely under that user's now-deleted identity. This wasn't part of the original scope of any existing task in `production_tasks.md`; flagging it here as newly discovered rather than silently leaving it out of a document specifically about retention.
-| Refresh token sessions | 30 days ("remember me") or 1 day (default), capped at 10 concurrent, oldest evicted | |
 
 **Honest gap**: `ErrorLog` and `AiUsage` having no retention limit is a real, disclosed gap, not
 resolved by this document — the fix is tracked as engineering work, not a documentation change.

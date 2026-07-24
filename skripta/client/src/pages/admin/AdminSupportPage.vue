@@ -19,7 +19,10 @@
         <div class="flex items-center justify-between cursor-pointer" @click="toggle(ticket._id)">
           <div>
             <p class="text-sm font-medium text-slate-900 dark:text-white">{{ ticket.subject }}</p>
-            <p class="text-xs text-slate-400">{{ ticket.owner?.name }} ({{ ticket.owner?.email }})</p>
+            <p class="text-xs text-slate-400">
+              <template v-if="ticket.owner">{{ ticket.owner.name }} ({{ ticket.owner.email }})</template>
+              <template v-else>{{ t("admin.support.deletedAccount") }}</template>
+            </p>
           </div>
           <span class="badge" :class="statusBadge(ticket.status)">{{ t(`support.status.${ticket.status}`) }}</span>
         </div>

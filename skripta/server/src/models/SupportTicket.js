@@ -30,4 +30,17 @@ const SupportTicketSchema = new Schema(
 
 SupportTicketSchema.index({ owner: 1, createdAt: -1 });
 
+// Retention (see docs/gdpr-compliance.md and production_tasks.md's
+// "Decide and implement a retention policy for SupportTicket/
+// ContactMessage after account deletion" task): tickets have real,
+// legitimate support-history/business value, so this is a bounded
+// retention window (2 years), not an immediate delete-on-account-deletion
+// like StudyPackage's cascade. The identity link itself is severed
+// immediately at account-purge time instead (services/auth/deletion.js
+// nulls `owner` on that user's tickets), which is what actually closes
+// the "tied to a deleted identity" gap — this TTL is the separate,
+// slower-moving bound on how long the (now-anonymous) ticket content
+// itself sticks around.
+SupportTicketSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 * 2 });
+
 export default mongoose.model("SupportTicket", SupportTicketSchema);
