@@ -1295,7 +1295,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Status: **Completed 2026-07-24 — confirmed the gap first (checked, not assumed): `DashboardPage.vue` already surfaces `usage.storageChars`, `SettingsPage.vue` — the page this task actually names — had no mention of storage at all.** Added a 5th usage tile (spanning both grid columns, alongside the existing study-packages/files-per-package/max-file-size/AI-tutor-messages tiles) with a `formatStorage()` helper matching the exact formatting already used on the Dashboard (a 4th near-duplicate of a small function that already exists in 3 other files in this codebase — consistent with the existing convention here rather than introducing a new shared composable unprompted). New `settings.storageUsed`/`storageDescription` keys (en+mk), the description line explicitly explaining there's no traditional file storage, only extracted text. Verified live in the Browser pane: renders correctly ("0 chars" for this fresh test account), no console errors.**
   - Status: Unchecked
 
-- [ ] **Add a proactive "approaching your limit" notice**
+- [x] **Add a proactive "approaching your limit" notice**
   - Priority: Medium
   - Category: Dashboard
   - Description: Plan limits (`PLAN_LIMITS`) are enforced as a hard wall at the moment a user hits them (`assertPackageLimit`, chat-message limit) — no proactive warning exists before that point (e.g. at 8/10 packages).
@@ -1306,7 +1306,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `client/src/pages/DashboardPage.vue`, `client/src/stores/auth.js`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24.** Scoped to the package-count limit specifically (the task's own example and rationale), not the per-package chat-message limit — that one surfaces contextually inside `ChatPanel.vue` per-conversation and doesn't have the same simple dashboard-level usage/limit relationship. Added a new `approachingLimit` computed (`auth.limits.maxPackages` truthy — i.e. a finite free-plan limit, never true for Pro/Enterprise's `null`/unlimited — and usage `>= 80%`) in `DashboardPage.vue`, reusing the existing usage-bar UI already there rather than adding a second card: the progress bar turns from primary to warning color and a new warning-colored line of text appears underneath, with distinct copy for "approaching" (80-99%) vs. "at limit" (100%, matching the point `assertPackageLimit` actually blocks creation) — new `dashboard.plan.approachingLimit`/`atLimit` i18n keys (en+mk). No `auth.js` store change was needed — `usage`/`limits` were already present. **Live-verified in the browser** with 8 and then 10 real inserted-then-cleaned-up test `StudyPackage` documents: confirmed the exact copy at both 80% ("You're at 8 of 10 study packages — upgrade to Pro for unlimited packages.") and 100% ("You've reached your 10-package limit. Upgrade to Pro to keep creating."), and confirmed the banner correctly disappears again at 0/10. `npm run build` (client) succeeds.
 
 - [ ] **Add a recent-activity timeline**
   - Priority: Low

@@ -39,8 +39,11 @@
             <p class="text-xs font-mono text-slate-400">{{ auth.usage?.packages ?? 0 }}{{ auth.limits.maxPackages ? ` / ${auth.limits.maxPackages}` : "" }}</p>
           </div>
           <div class="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-            <div class="h-full rounded-full bg-primary transition-all" :style="{ width: packageUsagePct + '%' }"></div>
+            <div class="h-full rounded-full transition-all" :class="approachingLimit ? 'bg-warning' : 'bg-primary'" :style="{ width: packageUsagePct + '%' }"></div>
           </div>
+          <p v-if="approachingLimit" class="text-xs text-warning mt-1.5">
+            {{ t(`dashboard.plan.${packageUsagePct >= 100 ? "atLimit" : "approachingLimit"}`, { used: auth.usage?.packages ?? 0, limit: auth.limits.maxPackages }) }}
+          </p>
         </div>
         <div>
           <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("dashboard.plan.storageUsed") }}</p>
@@ -165,6 +168,11 @@ const packageUsagePct = computed(() => {
   if (!limit) return 8; // unlimited plan — show a token sliver, not an empty bar
   return Math.min(100, ((auth.usage?.packages || 0) / limit) * 100);
 });
+
+// Proactive warning before the hard wall (assertPackageLimit) actually
+// blocks package creation — a user should never discover the limit only by
+// hitting it mid-upload. Unlimited plans (maxPackages: null) never qualify.
+const approachingLimit = computed(() => !!auth.limits?.maxPackages && packageUsagePct.value >= 80);
 
 function formatStorage(chars) {
   const n = chars || 0;

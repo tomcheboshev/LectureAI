@@ -392,6 +392,8 @@ export default {
       emailNotVerified: "Е-поштата не е потврдена",
       storageUsed: "Искористен простор",
       storageDescription: "Извлечен текст низ сите ваши студиски пакети",
+      approachingLimit: "Имате {used} од {limit} студиски пакети — надградете на Pro за неограничени пакети.",
+      atLimit: "Го достигнавте лимитот од {limit} пакети. Надградете на Pro за да продолжите.",
     },
     search: {
       placeholder: "Пребарувај по наслов или предмет…",

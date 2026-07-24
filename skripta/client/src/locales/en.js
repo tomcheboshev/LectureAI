@@ -394,6 +394,8 @@ export default {
       emailNotVerified: "Email not verified",
       storageUsed: "Storage used",
       storageDescription: "Extracted text across all your study packages",
+      approachingLimit: "You're at {used} of {limit} study packages — upgrade to Pro for unlimited packages.",
+      atLimit: "You've reached your {limit}-package limit. Upgrade to Pro to keep creating.",
     },
     search: {
       placeholder: "Search by title or subject…",
