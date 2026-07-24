@@ -34,7 +34,7 @@
         </div>
       </div>
 
-      <div class="grid sm:grid-cols-2 gap-6 max-w-3xl mx-auto">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
         <!-- Free -->
         <div class="rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark p-8">
           <h2 class="font-display font-bold text-xl mb-1">{{ t("pricingPage.free.name") }}</h2>
@@ -72,6 +72,29 @@
             {{ t("pricingPage.pro.cta", { days: TRIAL_DAYS }) }}
           </button>
         </div>
+
+        <!-- Enterprise — deliberately not self-serve checkout (sales-led
+             by design, see server/src/services/billing/stripe.js's own
+             comment on PLAN_KEYS excluding "enterprise") — this card's
+             only CTA is Contact Sales, pre-filling the existing /contact
+             form's subject rather than a second, parallel enterprise
+             inquiry form. -->
+        <div class="rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark p-8">
+          <h2 class="font-display font-bold text-xl mb-1">{{ t("pricingPage.enterprise.name") }}</h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">{{ t("pricingPage.enterprise.tagline") }}</p>
+          <p class="font-display font-extrabold text-4xl mb-6">{{ t("pricingPage.enterprise.price") }}</p>
+          <ul class="flex flex-col gap-2.5 mb-8">
+            <li v-for="f in enterpriseFeatures" :key="f" class="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <CheckIcon class="w-4 h-4 text-success shrink-0 mt-0.5" /> {{ t(f) }}
+            </li>
+          </ul>
+          <RouterLink
+            :to="{ path: '/contact', query: { subject: t('pricingPage.enterprise.contactSubject') } }"
+            class="block w-full text-center px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-border-dark hover:bg-slate-50 dark:hover:bg-white/5 transition"
+          >
+            {{ t("pricingPage.enterprise.cta") }}
+          </RouterLink>
+        </div>
       </div>
 
       <p class="text-center text-sm text-slate-400 mt-10">{{ t("pricingPage.footnote") }}</p>
@@ -85,7 +108,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { useRouter } from "vue-router";
+import { useRouter, RouterLink } from "vue-router";
 import { CheckIcon } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
@@ -114,6 +137,7 @@ const proFeatures = [
   "upgradeModal.features.priorityQueue",
   "upgradeModal.features.noWatermark",
 ];
+const enterpriseFeatures = ["pricingPage.enterprise.f1", "pricingPage.enterprise.f2", "pricingPage.enterprise.f3", "pricingPage.enterprise.f4"];
 
 const crumbs = [
   { label: t("marketing.breadcrumbHome"), path: "/" },

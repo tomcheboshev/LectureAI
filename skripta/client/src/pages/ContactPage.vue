@@ -48,6 +48,7 @@
 
 <script setup>
 import { ref } from "vue";
+import { useRoute } from "vue-router";
 import { CheckCircleIcon } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useI18n } from "../composables/useI18n.js";
@@ -58,6 +59,7 @@ import MarketingFooter from "../components/marketing/MarketingFooter.vue";
 import Breadcrumbs from "../components/marketing/Breadcrumbs.vue";
 
 const { t } = useI18n();
+const route = useRoute();
 
 const crumbs = [
   { label: t("marketing.breadcrumbHome"), path: "/" },
@@ -72,7 +74,11 @@ useSeoMeta({
 });
 const name = ref("");
 const email = ref("");
-const subject = ref("");
+// Pre-filled from ?subject= (e.g. PricingPage.vue's Enterprise "Contact
+// Sales" CTA links here with a specific subject) — still a plain editable
+// text field, not a locked value, so a visitor arriving any other way
+// isn't constrained by it.
+const subject = ref(typeof route.query.subject === "string" ? route.query.subject : "");
 const message = ref("");
 const submitting = ref(false);
 const submitted = ref(false);

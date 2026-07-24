@@ -83,6 +83,17 @@ export default {
       tagline: "For serious studying",
       cta: "Start {days}-day free trial",
     },
+    enterprise: {
+      name: "Enterprise",
+      tagline: "For schools and teams",
+      price: "Custom",
+      f1: "Everything in Pro",
+      f2: "Higher file size & count limits",
+      f3: "Priority generation queue",
+      f4: "Dedicated support",
+      cta: "Contact sales",
+      contactSubject: "Enterprise plan inquiry",
+    },
     footnote: "Prices in USD. Cancel anytime. Student discount is self-attested at checkout.",
   },
   featuresPage: {
@@ -476,6 +487,8 @@ export default {
     filesPerPackage: "Files per package",
     maxFileSize: "Max file size",
     aiTutorMessages: "AI Tutor messages / package",
+    storageUsed: "Storage used",
+    storageDescription: "Extracted text across all your study packages — there's no traditional file storage, only the text your uploads are converted into.",
     upgrading: "Redirecting…",
     manageBilling: "Manage billing",
     billing: {

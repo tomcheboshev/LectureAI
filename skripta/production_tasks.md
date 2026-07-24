@@ -1168,7 +1168,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: Unchecked
 
-- [ ] **Add a real "Contact Sales" path for the Enterprise plan**
+- [x] **Add a real "Contact Sales" path for the Enterprise plan**
   - Priority: Low
   - Category: Payments
   - Description: `PLAN_KEYS` deliberately excludes `enterprise` from self-serve checkout (sales-led by design, per `stripe.js`'s own comment) — confirm the pricing page actually offers a clear, working "Contact Sales" CTA rather than an enterprise tier that's simply absent from the visible options.
@@ -1179,6 +1179,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 2–3 hours
   - Files affected: `client/src/pages/PricingPage.vue`, `client/src/pages/ContactPage.vue`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — confirmed the gap was real first: `PricingPage.vue` had exactly 2 cards (Free, Pro) in a `sm:grid-cols-2` grid, no Enterprise tier anywhere despite `PLAN_LIMITS.enterprise` fully existing server-side.** Added a third card (grid widened to `lg:grid-cols-3`) with Enterprise-tier features drawn from the real `PLAN_LIMITS.enterprise` values (higher file size/count ceilings, top job-queue priority), a "Custom" price, and a "Contact sales" CTA — a `RouterLink` to the *existing* `/contact` form with `?subject=Enterprise%20plan%20inquiry` pre-filled, not a second parallel enterprise-inquiry form. `ContactPage.vue`'s `subject` field now initializes from `route.query.subject` when present, staying a normal editable field for anyone who arrives another way. New `pricingPage.enterprise.*` i18n keys (en+mk). Verified live in the Browser pane: the pricing page renders all 3 cards, the Contact Sales link's `href` is exactly `/contact?subject=Enterprise+plan+inquiry`, and navigating it lands on the contact form with that subject already filled in.**
   - Status: Unchecked
 
 - [ ] **Add real third-party student-status verification**
@@ -1280,7 +1281,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: Unchecked
 
-- [ ] **Surface storage usage clearly in Settings**
+- [x] **Surface storage usage clearly in Settings**
   - Priority: Low
   - Category: Dashboard
   - Description: `GET /auth/me` already computes and returns `usage.storageChars` (total transcript character count across owned packages); confirm this is presented meaningfully in the UI (e.g. "1.2M / unlimited characters stored") rather than only backing an internal limit check.
@@ -1291,6 +1292,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 3–4 hours
   - Files affected: `client/src/pages/SettingsPage.vue`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — confirmed the gap first (checked, not assumed): `DashboardPage.vue` already surfaces `usage.storageChars`, `SettingsPage.vue` — the page this task actually names — had no mention of storage at all.** Added a 5th usage tile (spanning both grid columns, alongside the existing study-packages/files-per-package/max-file-size/AI-tutor-messages tiles) with a `formatStorage()` helper matching the exact formatting already used on the Dashboard (a 4th near-duplicate of a small function that already exists in 3 other files in this codebase — consistent with the existing convention here rather than introducing a new shared composable unprompted). New `settings.storageUsed`/`storageDescription` keys (en+mk), the description line explicitly explaining there's no traditional file storage, only extracted text. Verified live in the Browser pane: renders correctly ("0 chars" for this fresh test account), no console errors.**
   - Status: Unchecked
 
 - [ ] **Add a proactive "approaching your limit" notice**

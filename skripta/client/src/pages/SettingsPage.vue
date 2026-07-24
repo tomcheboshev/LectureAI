@@ -155,6 +155,11 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("settings.aiTutorMessages") }}</p>
           <p class="font-semibold text-slate-800 dark:text-slate-100">{{ auth.limits.maxChatMessagesPerPackage ?? "∞" }}</p>
         </div>
+        <div class="rounded-xl bg-slate-50 dark:bg-white/5 px-4 py-3 sm:col-span-2">
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("settings.storageUsed") }}</p>
+          <p class="font-semibold text-slate-800 dark:text-slate-100">{{ formatStorage(auth.usage?.storageChars) }}</p>
+          <p class="text-xs text-slate-400 mt-0.5">{{ t("settings.storageDescription") }}</p>
+        </div>
       </div>
 
       <div class="flex flex-wrap gap-2 mb-5">
@@ -385,6 +390,13 @@ const statusLine = computed(() => {
 });
 function formatDate(d) {
   return new Date(d).toLocaleDateString(lang.value, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatStorage(chars) {
+  const n = chars || 0;
+  if (n < 1000) return `${n} chars`;
+  if (n < 1000000) return `${(n / 1000).toFixed(1)}k chars`;
+  return `${(n / 1000000).toFixed(1)}M chars`;
 }
 
 const openingPortal = ref(false);
