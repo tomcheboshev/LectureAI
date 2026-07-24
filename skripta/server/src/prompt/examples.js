@@ -31,7 +31,7 @@ export const CHAPTER_WORKED_EXAMPLE = `EXAMPLE OF EXPECTED CHAPTER DEPTH (illust
       "time_complexity": "$O(h)$ where $h$ is tree height — $O(\\\\log n)$ balanced, $O(n)$ worst case",
       "space_complexity": "$O(h)$ for the recursion call stack",
       "alternative_solution": "An iterative version using a \\\`while\\\` loop avoids the $O(h)$ call-stack space at the cost of slightly less readable pointer-following logic — same time complexity either way.",
-      "expected_output": null
+      "expected_output": ""
     }
   ],
   "images": []

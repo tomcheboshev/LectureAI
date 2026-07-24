@@ -10,11 +10,11 @@ export const CHAPTER_CORE_FIELDS = `"topic_title": "String",
       "key_idea": "String (ONE punchy sentence — the single most important takeaway from this chapter, the thing a student should still remember a week later even if they forget every other detail)",
       "description": "String — Comprehensive, textbook-quality explanation detailing the theoretical foundation, mechanics, and operational rules of this topic. Bold (**term**) the 3-6 specific keywords a student should recognize and remember from this chapter — not whole sentences.",
       "easy_explanation": "String (2-3 sentences explaining this topic the way you'd explain it to a curious beginner with zero background in the subject — plain language, everyday words, no jargon, no formulas)",
-      "advanced_explanation": "String or null (2-4 sentences going deeper than \`description\` — nuance, an edge case, or a connection to more advanced material, aimed at a student who already gets the basics and wants more. null only if this topic genuinely has no natural \\"deeper layer\\" to add.)",
-      "real_world_analogy": "String or null (a vivid, concrete real-world comparison that makes the abstract mechanism intuitive. null only if the topic genuinely resists a natural analogy — which should be rare.)",
-      "memory_trick": "String or null (a mnemonic, acronym, rhyme, or vivid mental image that helps recall this chapter's key fact, formula, or sequence. null only if nothing genuinely lends itself to one.)",
+      "advanced_explanation": "String (2-4 sentences going deeper than \`description\` — nuance, an edge case, or a connection to more advanced material, aimed at a student who already gets the basics and wants more. Empty string \\"\\" only if this topic genuinely has no natural \\"deeper layer\\" to add.)",
+      "real_world_analogy": "String (a vivid, concrete real-world comparison that makes the abstract mechanism intuitive. Empty string \\"\\" only if the topic genuinely resists a natural analogy — which should be rare.)",
+      "memory_trick": "String (a mnemonic, acronym, rhyme, or vivid mental image that helps recall this chapter's key fact, formula, or sequence. Empty string \\"\\" only if nothing genuinely lends itself to one.)",
       "common_mistakes": ["String (a specific, real mistake or misconception students make with THIS chapter's material — not a generic warning. 0-3 items; empty array if this chapter has none worth flagging.)"],
-      "exam_tip": "String or null (a specific, actionable tip about how this exact topic tends to be tested — a common question pattern, a trap to avoid, or a technique worth practicing. null if this material isn't typically assessed directly.)",
+      "exam_tip": "String (a specific, actionable tip about how this exact topic tends to be tested — a common question pattern, a trap to avoid, or a technique worth practicing. Empty string \\"\\" if this material isn't typically assessed directly.)",
       "formulas": [
         { "name": "String", "formula": "String (Escaped LaTeX)", "variables": "String", "when_to_use": "String", "example": "String (fully worked, step-by-step numeric computation — not just the final answer)" }
       ],
@@ -32,10 +32,10 @@ export const CHAPTER_CORE_FIELDS = `"topic_title": "String",
             { "line": "String (a short quoted line or statement from code)", "explanation": "String" }
           ],
           "common_mistakes": ["String"],
-          "time_complexity": "String or null (LaTeX Big-O, e.g. $O(n \\\\log n)$, with a one-clause reason)",
-          "space_complexity": "String or null (same format as time_complexity)",
-          "alternative_solution": "String or null (a genuinely different approach with a one-line tradeoff comparison)",
-          "expected_output": "String or null (exactly what running this code prints/returns)"
+          "time_complexity": "String (LaTeX Big-O, e.g. $O(n \\\\log n)$, with a one-clause reason. Empty string \\"\\" if complexity analysis doesn't meaningfully apply.)",
+          "space_complexity": "String (same format as time_complexity. Empty string \\"\\" if not applicable.)",
+          "alternative_solution": "String (a genuinely different approach with a one-line tradeoff comparison. Empty string \\"\\" if there's no meaningfully different way to solve it.)",
+          "expected_output": "String (exactly what running this code prints/returns. Empty string \\"\\" if it has no observable output.)"
         }
       ],
       "examples": ["String (Thoroughly worked academic examples or fully decomposed problems from the slides)"],
@@ -66,7 +66,7 @@ export const JSON_FIELD = {
   summary_full: `"summary": [
     {
       "source_index": 0,
-      "source_title": "String or null",
+      "source_title": "String (empty string \\"\\" for a single-source package with no distinct source title)",
       "timestamp": 0,
       ${CHAPTER_CORE_FIELDS}
     }
@@ -96,7 +96,7 @@ export const JSON_FIELD = {
       "related_concepts": ["String"],
       "common_mistakes": "String (Typical exam trap or cognitive slip when solving tasks)",
       "example": "String",
-      "memory_trick": "String or null (a mnemonic, acronym, or vivid mental image that anchors this specific term. null only if nothing genuinely fits.)"
+      "memory_trick": "String (a mnemonic, acronym, or vivid mental image that anchors this specific term. Empty string \\"\\" only if nothing genuinely fits.)"
     }
   ]`,
 
