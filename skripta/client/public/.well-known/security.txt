@@ -1,0 +1,11 @@
+# RFC 9116 — https://www.rfc-editor.org/rfc/rfc9116
+#
+# No dedicated security contact or production domain exists yet (see
+# CLAUDE.md's maturity note) — Contact below is the founder's real email
+# as a working placeholder. Replace with a dedicated security@ address
+# once one exists, and update Canonical once VITE_SITE_URL is a real
+# production domain.
+Contact: mailto:bosevtomce@gmail.com
+Expires: 2027-07-24T00:00:00.000Z
+Preferred-Languages: en, mk
+Canonical: https://example.com/.well-known/security.txt

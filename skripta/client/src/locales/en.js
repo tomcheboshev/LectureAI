@@ -650,6 +650,7 @@ export default {
       tooManyFiles: "You can upload at most {max} files at once on your plan.",
       tooBig: "The following file(s) exceed your plan's {size}MB per-file limit: {files}",
       roomLimited: "Only {room} more file(s) could be added — the {max}-file limit on your plan was reached.",
+      unsupportedType: "Unsupported file type, not added: {files}. Supported: PDF, PPTX, DOCX, TXT, MD, SRT, VTT, PNG, JPG.",
     },
   },
   studyPackage: {

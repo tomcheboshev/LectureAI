@@ -357,7 +357,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: **Code-side half completed 2026-07-23** — took the "consider hard-failing" suggestion rather than leaving it as a deploy-checklist reminder only: `index.js`'s startup sequence now throws if `NODE_ENV=production` and `CLIENT_ORIGIN` is unset, matching the existing `JWT_ACCESS_SECRET`/`DEBUG_AUTH_LINKS` hard-fail pattern exactly. Verified boots cleanly locally (`NODE_ENV` unset here, so the check doesn't fire). **Still needs your action**: actually setting `CLIENT_ORIGIN` to the real frontend origin in whatever production environment gets stood up — this only prevents the *silent* permissive fallback, it can't know your real domain.
 
-- [ ] **Add a security.txt and vulnerability disclosure policy**
+- [x] **Add a security.txt and vulnerability disclosure policy**
   - Priority: Low
   - Category: Security
   - Description: No `/.well-known/security.txt` or public vulnerability-reporting contact exists.
@@ -368,6 +368,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 30 minutes
   - Files affected: New `client/public/.well-known/security.txt`
   - Dependencies: None
+  - Status: **Completed 2026-07-24, with one thing to flag to you directly rather than silently deciding it myself.** Added `client/public/.well-known/security.txt` per RFC 9116 (`Contact`, mandatory `Expires`, `Preferred-Languages`, `Canonical`). No dedicated security/support email exists anywhere in this codebase (checked — no `support@`/`security@`/`contact@` address defined anywhere), so **`Contact:` currently points at your own personal email (`bosevtomce@gmail.com`)** as the only genuinely reachable option, rather than fabricating a `security@lectureai.com`-style address that wouldn't actually receive mail. This file is meant to be public — security researchers are expected to email that address. Swap it for a dedicated inbox before this goes live if you'd rather not use your personal address for that. `Canonical` is a placeholder `https://example.com/...` pending a real `VITE_SITE_URL`.**
   - Status: Unchecked
 
 ---
@@ -1058,7 +1059,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: ClamAV or third-party API
   - Status: Unchecked
 
-- [ ] **Add client-side pre-validation of file type before upload**
+- [x] **Add client-side pre-validation of file type before upload**
   - Priority: Low
   - Category: File Processing
   - Description: `UploadPage.vue` does not appear to reject an obviously-unsupported file type before it's fully uploaded — the definitive rejection happens server-side in `extractFileText`, after the full upload completes.
@@ -1069,6 +1070,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 3–4 hours
   - Files affected: `client/src/pages/UploadPage.vue`, `server/src/routes/packages.js`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — real gap confirmed before fixing: `addFiles()` only checked size/count, and drag-and-drop (plus "All files" in the picker) both bypass the `<input accept>` attribute entirely, so an unsupported file could reach the selected-files list with zero client-side feedback today.** Added a `SUPPORTED_EXTENSIONS` set derived from `ICONS_BY_EXT`'s own keys (already the de-facto supported-type list in this file) rather than a second hardcoded list, so the two can never drift apart within `UploadPage.vue` — a true cross-file shared constant with the server isn't practical here since client/server are two independent npm projects with no shared package, so this keeps client-side consistency instead. Unsupported files are filtered out of `addFiles()` before the size/count checks run, with a new `upload.errors.unsupportedType` message (en+mk). Explicitly documented in-code that this is a UX nicety only — the server's magic-byte `verifyFileSignature` check (added earlier this session) remains the actual security boundary, since a filename extension is trivially spoofable and this check never claims otherwise. Verified live in the Browser pane via a real simulated drag-and-drop `DragEvent`+`DataTransfer` (not just reading the code): a `.mp4` file is rejected with the new error message and never added to the file list (stays "FILES (0/3)"), and a genuine `.txt` file is accepted normally right after (clears the error, "FILES (1/3)").**
   - Status: Unchecked
 
 - [ ] **Add a dedicated table-extraction pass for PDF/DOCX sources**
@@ -1777,7 +1779,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: Docker/CI work (DevOps category)
   - Status: **Completed 2026-07-24 — added [`DEPLOYMENT.md`](../DEPLOYMENT.md) at the project root, written as the natural documentation of the Docker/CI infrastructure already built this session: prerequisites, the `docker compose up --build` path, an explicit list of what that compose topology does *not* give you for real production (TLS, secrets manager, Mongo replica set — matching the honesty bar the compose file's own comments already set), the two scaling-gap ADRs called out by name (durable job queue, avatar object storage) as things to resolve before running more than one server instance, the already-implemented health-check/graceful-shutdown wiring an orchestrator should hook into, every one-off `server/scripts/` setup script and when to run it, and a manual deploy/rollback procedure (honest that neither is automated yet). Points to `production_tasks.md`'s own Launch Checklist as the authoritative pre-launch source rather than duplicating it.**
 
-- [ ] **Add a CONTRIBUTING.md**
+- [x] **Add a CONTRIBUTING.md**
   - Priority: Low
   - Category: Documentation
   - Description: No contribution guidelines exist.
@@ -1788,6 +1790,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 3–4 hours
   - Files affected: New `CONTRIBUTING.md`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — added [`CONTRIBUTING.md`](../CONTRIBUTING.md) at the project root: local setup (including the `ECONNREFUSED` gotcha), project layout, how to run the one real test suite that exists (server-only), a pre-PR checklist (tests, the secret scanner, manual frontend verification since no visual-regression tooling exists), and a pointer to `production_tasks.md` for task tracking. Cross-references the three `CLAUDE.md` files rather than duplicating their content, per the task's own recommendation.**
   - Status: Unchecked
 
 - [ ] **Add an architecture diagram**

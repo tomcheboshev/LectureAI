@@ -201,6 +201,17 @@ const ICONS_BY_EXT = {
   jpg: PhotoIcon,
   jpeg: PhotoIcon,
 };
+// Single source of truth for this file's own supported-extension check —
+// derived from ICONS_BY_EXT's keys rather than a second hardcoded list, so
+// the two can never drift apart. This is a client-side UX nicety only
+// (instant feedback instead of wasting an upload on an unsupported file);
+// the server's magic-byte signature check (verifyFileSignature,
+// server/src/routes/packages.js) is the actual security boundary and
+// can't be replaced by a filename-extension check run in the browser.
+const SUPPORTED_EXTENSIONS = new Set(Object.keys(ICONS_BY_EXT));
+function fileExt(filename) {
+  return (filename.split(".").pop() || "").toLowerCase();
+}
 function fileIcon(file) {
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   return ICONS_BY_EXT[ext] || DocumentIcon;
@@ -287,9 +298,17 @@ function addFiles(fileList) {
   if (!fileList) return;
   const incoming = Array.from(fileList);
 
+  // Drag-and-drop (and "All files" in the picker) both bypass the file
+  // input's `accept` attribute entirely, so that alone isn't a real
+  // check — this is the first actual rejection point, giving instant
+  // feedback instead of waiting for the upload to finish and the server
+  // to reject it in extractFileText.
+  const unsupported = incoming.filter((f) => !SUPPORTED_EXTENSIONS.has(fileExt(f.name)));
+  const supported = incoming.filter((f) => SUPPORTED_EXTENSIONS.has(fileExt(f.name)));
+
   const maxBytes = maxFileSizeMB.value * 1024 * 1024;
-  const tooBig = incoming.filter((f) => f.size > maxBytes);
-  const sized = incoming.filter((f) => f.size <= maxBytes);
+  const tooBig = supported.filter((f) => f.size > maxBytes);
+  const sized = supported.filter((f) => f.size <= maxBytes);
 
   const room = maxFiles.value - selectedFiles.value.length;
   if (room <= 0) {
@@ -301,7 +320,9 @@ function addFiles(fileList) {
     selectedFiles.value.push({ id: ++fileIdSeq, file });
   }
 
-  if (tooBig.length) {
+  if (unsupported.length) {
+    error.value = t("upload.errors.unsupportedType", { files: unsupported.map((f) => f.name).join(", ") });
+  } else if (tooBig.length) {
     error.value = t("upload.errors.tooBig", { files: tooBig.map((f) => f.name).join(", "), size: maxFileSizeMB.value });
   } else if (sized.length > accepted.length) {
     error.value = t("upload.errors.roomLimited", { room, max: maxFiles.value });
