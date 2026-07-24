@@ -78,6 +78,7 @@ router.post("/:id/notes", async (req, res) => {
 
     ticket.internalNotes.push({ admin: req.user._id, note: note.trim() });
     await ticket.save();
+    await AdminActionLog.create({ admin: req.user._id, action: "ticket_note_added", targetType: "SupportTicket", targetId: ticket._id, detail: { note: note.trim() } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Admin support add-note failed:", err);

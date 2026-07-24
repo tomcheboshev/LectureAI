@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { respondError } from "../../utils/httpError.js";
 import ContactMessage from "../../models/ContactMessage.js";
+import AdminActionLog from "../../models/AdminActionLog.js";
 
 const router = Router();
 
@@ -53,6 +54,7 @@ router.patch("/:id", async (req, res) => {
     }
     if (adminNotes !== undefined) message.adminNotes = adminNotes;
     await message.save();
+    await AdminActionLog.create({ admin: req.user._id, action: "contact_message_updated", targetType: "ContactMessage", targetId: message._id, detail: { status, adminNotes } });
     res.json({ ok: true });
   } catch (err) {
     console.error("Admin contact update failed:", err);

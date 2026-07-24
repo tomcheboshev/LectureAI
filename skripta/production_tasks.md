@@ -774,7 +774,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
     - **Moderate**: zero of the 10 marketing pages (`LandingPage`, `ContactPage`, `BlogPostPage`, `TermsOfServicePage`, `PrivacyPolicyPage`, `BlogIndexPage`, `AboutPage`, `FaqPage`, `PricingPage`, `FeaturesPage`) had a `<main>` landmark — added one to every one (the authenticated `AppShell.vue`/`AdminShell.vue` already had theirs). `MarketingHeader.vue`'s desktop+mobile nav and `MarketingFooter.vue`'s nav all shared the `nav` role with no distinguishing label — added unique `aria-label`s (new `marketing.nav.mainLabel`/`footerLabel` i18n keys, en+mk). Settings' six section headings jumped `h1`→`h3`, skipping a level — corrected to `h2`; the shared `EmptyState.vue` component had the same `h1`→`h3` skip wherever it's the first heading under a page's `h1` (confirmed on Dashboard) — corrected to `h2` there too, which is safe as a page-relative "one level down" default across all 10 of its call sites.
     Re-ran the full suite after each fix — zero violations on every page/state tested. **Explicitly not covered this pass** (disclosed, not silently skipped): the admin panel's actual content pages (this test account isn't an admin, and granting one requires running `grant-admin.mjs` against the database — out of scope for a verification pass) and `StudyPackagePage.vue`'s rendered-package view (would require a real AI generation call). `@axe-core/playwright` wiring into CI is deferred to whenever the E2E-test task actually adds Playwright, per the task's own recommendation — no E2E runner exists yet to wire it into.**
 
-- [ ] **Measure and report on production bundle size**
+- [x] **Measure and report on production bundle size**
   - Priority: Medium
   - Category: Frontend
   - Description: Four separate rendering/charting libraries (KaTeX, Mermaid, Chart.js, highlight.js) are dependencies; no build report has been generated or reviewed.
@@ -785,6 +785,11 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `client/vite.config.js`
   - Dependencies: `rollup-plugin-visualizer`
+  - Status: **Completed 2026-07-24 — added `rollup-plugin-visualizer`, wired in behind an opt-in `ANALYZE_BUNDLE=true npm run build` flag (writes `dist/bundle-stats.html`, a treemap; `dist/` is already gitignored at the true repo root, so this never risks getting committed) rather than always-on, matching this codebase's "don't add overhead to the normal build for a dev-only tool" instinct. Ran it and reviewed real, measured numbers — not estimates:**
+    - **Main app-shell chunk** (`index-*.js`, loaded on every page before any route-level code splitting kicks in): **320 kB raw / 110 kB gzip.**
+    - **The actual question this task exists to answer — confirmed, not assumed**: KaTeX (261 kB / 78 kB gzip), Chart.js's `ChartCanvas` (208 kB / 72 kB gzip), and `useMarkdown`'s `highlight.js` core (356 kB / 108 kB gzip) are each in their own separate chunk, **not** merged into the main app-shell chunk — confirmed by distinct filenames/sizes in the build output, not by reading the source and assuming the dynamic imports work as intended.
+    - Mermaid is the largest total weight (`mermaid.core` 635 kB/152 kB gzip, plus a `cytoscape.esm` dependency at 444 kB/142 kB gzip, plus dozens of small per-diagram-type chunks like `flowDiagram-*`/`sequenceDiagram-*`/`ganttDiagram-*`, each only a few KB to ~150 kB) — but it's Mermaid's own internal code-splitting on top of this app's already-lazy dynamic `import()` (`useMermaid.js`), so a page with zero diagrams loads none of this at all, and a page with one diagram type only pulls that type's own chunk, not every diagram renderer.
+    - No action item came out of this beyond the measurement itself — the existing optimizations (highlight.js core-only import, Mermaid lazy-loaded) are doing exactly what they were designed to do; the main-shell chunk's 110 kB gzip is Vue+Router+Pinia+Axios+`@unhead/vue`+both i18n locale dictionaries+app chrome, not bloated by an accidentally-eager heavy library.**
   - Status: Unchecked
 
 - [ ] **Add virtualized lists for large admin tables and package lists**
@@ -1335,7 +1340,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: An alerting channel (email/Slack webhook)
   - Status: Unchecked
 
-- [ ] **Verify admin-action audit logging covers every mutating admin route**
+- [x] **Verify admin-action audit logging covers every mutating admin route**
   - Priority: Medium
   - Category: Admin Panel
   - Description: `AdminActionLog` is confirmed used in `admin/support.js` (ticket updates, notes) and `admin/reports.js` (CSV exports); coverage across `admin/coupons.js`, `admin/users.js` (ban/unban, plan changes), and `admin/contact.js` was not independently re-verified in this pass.
@@ -1346,6 +1351,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `server/src/routes/admin/coupons.js`, `server/src/routes/admin/users.js`, `server/src/routes/admin/contact.js`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — a genuine full sweep of every file in `server/src/routes/admin/`, not a re-confirmation of the same two files already spot-checked.** Confirmed `requireAdmin` (`middleware/adminAuth.js`) is a pure role check with no logging of its own, so coverage really is per-route/per-service, not centralized — ruling that out before trusting a per-file audit. Found every mutating (POST/PATCH/PUT/DELETE) route across all 8 sub-routers and checked each against `AdminActionLog`: `users.js`'s ban/unban/delete/subscription-override were already fully logged (via a shared `logAction()` helper in `services/admin/userAdmin.js`, one layer below the route file — worth knowing since grepping `users.js` itself for `AdminActionLog` finds nothing). `support.js`'s `PATCH /:id` (status/priority) was already logged; its sibling `POST /:id/notes` was NOT — fixed. `contact.js`'s `PATCH /:id` was NOT logged at all (no `AdminActionLog` import in the file) — fixed. `coupons.js`'s `POST /` (create coupon) and `PATCH /:id` (activate/deactivate) were NOT logged — fixed both. `index.js`/`overview.js`/`system.js`/`usage.js` have zero mutating routes, nothing to add. Added `server/src/routes/admin/auditLogging.test.js` (2 tests) proving the two local-Mongo fixes (`contact.js`, `support.js`) actually write an `AdminActionLog` entry with the right `action`/`targetType`/`targetId`, not just that the route still returns 200. **Disclosed gap**: `coupons.js`'s two fixes aren't covered by an automated test — both call the real Stripe API via `getStripe()`, which throws immediately without a configured `STRIPE_SECRET_KEY`, and this suite doesn't mock Stripe network calls (the same category of gap `webhookHandlers.test.js` already discloses for `charge.dispute.created`). Full suite: 154/154 passing.**
   - Status: Unchecked
 
 - [ ] **Add an impersonate-user support tool**
@@ -1585,7 +1591,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: **Completed 2026-07-24 — see the Database category's identical entry for full details.**
 
-- [ ] **Measure production frontend bundle size**
+- [x] **Measure production frontend bundle size**
   - Priority: Medium
   - Category: Performance
   - Description: (Cross-listed with Frontend.) No build report has been generated.
@@ -1596,6 +1602,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `client/vite.config.js`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — see the Frontend category's identical entry for full details.**
   - Status: Unchecked
 
 - [x] **Add a global upload-byte concurrency gate**

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { respondError } from "../../utils/httpError.js";
 import { getStripe } from "../../services/billing/stripe.js";
+import AdminActionLog from "../../models/AdminActionLog.js";
 
 const router = Router();
 
@@ -51,6 +52,13 @@ router.post("/", async (req, res) => {
       code: code || undefined,
     });
 
+    await AdminActionLog.create({
+      admin: req.user._id,
+      action: "coupon_created",
+      targetType: "PromotionCode",
+      targetId: promotionCode.id,
+      detail: { code: promotionCode.code, percentOff, amountOffCents, currency, duration, durationInMonths },
+    });
     res.status(201).json({ promotionCode });
   } catch (err) {
     console.error("Admin coupon create failed:", err);
@@ -66,6 +74,13 @@ router.patch("/:id", async (req, res) => {
 
     const stripe = getStripe();
     const promotionCode = await stripe.promotionCodes.update(req.params.id, { active });
+    await AdminActionLog.create({
+      admin: req.user._id,
+      action: active ? "coupon_activated" : "coupon_deactivated",
+      targetType: "PromotionCode",
+      targetId: req.params.id,
+      detail: { active },
+    });
     res.json({ promotionCode });
   } catch (err) {
     console.error("Admin coupon update failed:", err);
