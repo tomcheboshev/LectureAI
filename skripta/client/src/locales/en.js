@@ -453,12 +453,28 @@ export default {
       title: "Last 90 days",
       tooltip: "{date}: {count} activities",
     },
+    activityTrend: {
+      title: "Activity trend",
+      quizAttempts: "Quiz attempts",
+      flashcardReviews: "Flashcard reviews",
+      packagesGenerated: "Packages generated",
+      chatMessages: "Chat messages",
+    },
     aiUsage: {
       title: "AI usage",
       totalCalls: "Total AI calls",
       totalTokens: "Total tokens",
       estimatedCost: "Estimated cost",
       disclaimer: "Estimated from published model pricing — not billing-grade.",
+      kind: {
+        generate: "Generation",
+        generate_chunk: "Chapter generation",
+        generate_synthesis: "Synthesis",
+        regenerate: "Section regeneration",
+        explain: "Concept explanations",
+        chat: "AI Tutor chat",
+        image_extract: "Image extraction",
+      },
     },
     empty: {
       title: "No activity yet",

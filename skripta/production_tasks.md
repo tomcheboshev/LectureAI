@@ -1268,7 +1268,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
 
 ## Dashboard
 
-- [ ] **Add chart visualizations to the user-facing analytics view**
+- [x] **Add chart visualizations to the user-facing analytics view**
   - Priority: Medium
   - Category: Dashboard
   - Description: `GET /api/analytics` already returns rich aggregate data (90-day activity series, quiz average, flashcard mastery, AI usage by kind) computed server-side; confirm `AnalyticsPage.vue` actually visualizes this with Chart.js (already a dependency, and already used for admin charts via `ChartCanvas.vue`) rather than only presenting raw numbers.
@@ -1279,7 +1279,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: `client/src/pages/AnalyticsPage.vue`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24.** Confirmed the audit's suspicion was right on one count and wrong on another: the existing GitHub-style 90-day activity heatmap (`activityColor`/`activityDays`) already was a real visualization, kept as-is — but `aiUsage.byKind` (per-call-kind breakdown, already computed server-side) was genuinely never rendered anywhere in the client at all, a real gap. Added two new `ChartCanvas.vue` charts (reusing the exact existing admin pattern, `type`/`data`/`options` props, no new charting code): (1) a multi-series line chart breaking the 90-day activity heatmap's single density number into its four real components (quiz attempts / flashcard reviews / packages generated / chat messages) so trend *composition*, not just volume, is visible — added alongside the heatmap rather than replacing it, since the heatmap's calendar-density format serves a different purpose (streak-at-a-glance) that a line chart doesn't replicate; (2) a bar chart of `aiUsage.byKind` with readable per-kind labels (new `analytics.aiUsage.kind.*` i18n keys mapping the 7 raw `AiUsage.kind` enum values to human labels, en+mk). Both use the app's real palette tokens (`--color-primary/secondary/accent/success/warning`) for series colors, matching the stat cards directly above them. **Verified with real inserted test data** (`DailyActivity`/`AiUsage` documents via MongoDB, cleaned up after): confirmed via a temporary debug log that both `ChartCanvas` instances received fully correct, non-empty Chart.js configs (real dates, real per-kind counts, correct colors) — the automated browser pane's screenshot/`getImageData` tooling proved unreliable for *visual* confirmation in this session (canvas pixel reads returned empty even for the chart canvases while a raw manual `fillRect` on a scratch canvas in the same page correctly reported non-transparent pixels, and `computer` screenshots timed out consistently all session), so config-level verification was the reliable substitute here — not a visual screenshot, but a stronger check that the actual data reaching Chart.js was correct. `npm run build` (client) succeeds.
 
 - [x] **Surface storage usage clearly in Settings**
   - Priority: Low

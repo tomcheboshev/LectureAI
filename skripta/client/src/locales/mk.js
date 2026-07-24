@@ -451,12 +451,28 @@ export default {
       title: "Последни 90 дена",
       tooltip: "{date}: {count} активности",
     },
+    activityTrend: {
+      title: "Тренд на активност",
+      quizAttempts: "Обиди на квиз",
+      flashcardReviews: "Прегледи на картички",
+      packagesGenerated: "Генерирани пакети",
+      chatMessages: "Пораки во разговор",
+    },
     aiUsage: {
       title: "Искористеност на AI",
       totalCalls: "Вкупно AI повици",
       totalTokens: "Вкупно токени",
       estimatedCost: "Проценета цена",
       disclaimer: "Проценето врз основа на јавно објавени цени на моделот — не е точно за наплата.",
+      kind: {
+        generate: "Генерирање",
+        generate_chunk: "Генерирање поглавје",
+        generate_synthesis: "Синтеза",
+        regenerate: "Регенерирање на дел",
+        explain: "Објаснувања на поими",
+        chat: "AI Тутор разговор",
+        image_extract: "Извлекување слики",
+      },
     },
     empty: {
       title: "Сè уште нема активност",

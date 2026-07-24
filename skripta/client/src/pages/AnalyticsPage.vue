@@ -67,6 +67,12 @@
         </div>
       </div>
 
+      <!-- Activity trend chart -->
+      <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-6">
+        <h3 class="font-display font-bold mb-4">{{ t("analytics.activityTrend.title") }}</h3>
+        <ChartCanvas v-if="activityTrendData" type="line" :data="activityTrendData" :options="trendChartOptions" />
+      </div>
+
       <!-- AI usage -->
       <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-5">
         <h3 class="font-display font-bold mb-3">{{ t("analytics.aiUsage.title") }}</h3>
@@ -84,7 +90,8 @@
             <p class="text-lg font-display font-bold text-slate-900 dark:text-white">${{ data.aiUsage.estimatedCostUsd.toFixed(4) }}</p>
           </div>
         </div>
-        <p class="text-[11px] text-slate-400">{{ t("analytics.aiUsage.disclaimer") }}</p>
+        <p class="text-[11px] text-slate-400 mb-4">{{ t("analytics.aiUsage.disclaimer") }}</p>
+        <ChartCanvas v-if="aiUsageByKindData" type="bar" :data="aiUsageByKindData" :options="byKindChartOptions" :height="200" />
       </div>
     </template>
   </div>
@@ -104,6 +111,7 @@ import { api } from "../services/api.js";
 import { useI18n } from "../composables/useI18n.js";
 import StatsCard from "../components/StatsCard.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
+import ChartCanvas from "../components/admin/ChartCanvas.vue";
 
 const { t } = useI18n();
 const loading = ref(true);
@@ -144,6 +152,54 @@ function activityColor(count) {
   if (count <= 5) return "bg-primary/60";
   return "bg-primary";
 }
+
+// Same 90-day window as the heatmap above, but broken out per metric so the
+// trend's actual shape (which activity is driving a streak) is visible —
+// the heatmap only encodes total density per day, not composition.
+const trendChartOptions = {
+  scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { ticks: { maxTicksLimit: 10 } } },
+};
+const activityTrendData = computed(() => {
+  if (!activityDays.value.length) return null;
+  const labels = activityDays.value.map((d) => d.date);
+  const series = (key) => data.value.activity.reduce((acc, d) => ({ ...acc, [d.date]: d[key] }), {});
+  const quiz = series("quizAttempts");
+  const flashcards = series("flashcardReviews");
+  const packages = series("packagesGenerated");
+  const chat = series("chatMessages");
+  return {
+    labels,
+    datasets: [
+      { label: t("analytics.activityTrend.quizAttempts"), data: labels.map((d) => quiz[d] || 0), borderColor: "#06b6d4", backgroundColor: "rgba(6,182,212,0.1)", tension: 0.3 },
+      { label: t("analytics.activityTrend.flashcardReviews"), data: labels.map((d) => flashcards[d] || 0), borderColor: "#7c3aed", backgroundColor: "rgba(124,58,237,0.1)", tension: 0.3 },
+      { label: t("analytics.activityTrend.packagesGenerated"), data: labels.map((d) => packages[d] || 0), borderColor: "#4f46e5", backgroundColor: "rgba(79,70,229,0.1)", tension: 0.3 },
+      { label: t("analytics.activityTrend.chatMessages"), data: labels.map((d) => chat[d] || 0), borderColor: "#22c55e", backgroundColor: "rgba(34,197,94,0.1)", tension: 0.3 },
+    ],
+  };
+});
+
+const AI_KIND_COLORS = {
+  generate: "#4f46e5",
+  generate_chunk: "#6366f1",
+  generate_synthesis: "#818cf8",
+  regenerate: "#7c3aed",
+  explain: "#06b6d4",
+  chat: "#22c55e",
+  image_extract: "#f59e0b",
+};
+const byKindChartOptions = {
+  plugins: { legend: { display: false } },
+  scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+};
+const aiUsageByKindData = computed(() => {
+  const byKind = data.value?.aiUsage?.byKind;
+  if (!byKind || !Object.keys(byKind).length) return null;
+  const kinds = Object.keys(byKind);
+  return {
+    labels: kinds.map((k) => t(`analytics.aiUsage.kind.${k}`)),
+    datasets: [{ label: t("analytics.aiUsage.totalCalls"), data: kinds.map((k) => byKind[k].calls), backgroundColor: kinds.map((k) => AI_KIND_COLORS[k] || "#94a3b8") }],
+  };
+});
 
 onMounted(async () => {
   try {
