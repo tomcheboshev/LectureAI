@@ -1422,7 +1422,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Status: **Confirmed 2026-07-24 — not empty.** `client/src/content/blog/` has 3 real, substantive posts (`spaced-repetition-explained.md`, `how-to-take-better-lecture-notes.md`, `ai-tutor-grounded-answers.md`, ~430–480 words each, dated June 2026), each with real frontmatter (title/description/date/slug) and genuine, well-written body content (checked one in full — cites Ebbinghaus's forgetting curve, gives a concrete day-by-day review schedule — not placeholder/lorem text). All 3 confirmed prerendering correctly (`Prerendered /blog/<slug>` in every build this session's log output). No action needed.
   - Status: Unchecked
 
-- [ ] **Add richer structured data for Pricing and FAQ pages**
+- [x] **Add richer structured data for Pricing and FAQ pages**
   - Priority: Low
   - Category: SEO
   - Description: `MarketingHeader.vue` emits Organization + Website JSON-LD; confirm whether `PricingPage.vue` and `FaqPage.vue` add their own more specific schema types (`Product`/`Offer` for pricing, `FAQPage` for FAQ) on top of the shared organization schema.
@@ -1433,6 +1433,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 4–6 hours
   - Files affected: `client/src/pages/FaqPage.vue`, `client/src/pages/PricingPage.vue`, `client/src/seo/schema.js`
   - Dependencies: None
+  - Status: **Confirmed already fully implemented 2026-07-24 — not a gap, verified live rather than assumed from reading the source.** `seo/schema.js` exports both `softwareApplicationSchema()` (`SoftwareApplication` + a real `offers` array of `Offer` objects per pricing plan — schema.org's more precise type for a SaaS product than generic `Product`, and functionally the same rich-result eligibility) and `faqPageSchema()` (proper `FAQPage`/`Question`/`Answer` structure), both already wired into `PricingPage.vue`/`FaqPage.vue` via `useSeoMeta`'s `structuredData`. Verified by reading the actual rendered `<script type="application/ld+json">` tags in the Browser pane, not just the source: `/pricing` emits a `SoftwareApplication` schema with 4 real `Offer` entries (monthly/annual/student variants, real prices), `/faq` emits an `FAQPage` schema with all 8 real questions correctly structured. No code change needed.
   - Status: Unchecked
 
 ---
