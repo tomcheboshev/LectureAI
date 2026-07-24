@@ -20,6 +20,9 @@
       <component :is="Component" :key="route.fullPath" />
     </RouterView>
   </component>
+  <!-- Outside the layout switch (landing/admin/app-shell all pass through
+       here) so it renders on every route, not just the authenticated app. -->
+  <CookieConsent />
 </template>
 
 <script setup>
@@ -27,6 +30,7 @@ import { computed } from "vue";
 import { useRoute, RouterView } from "vue-router";
 import AppShell from "./layouts/AppShell.vue";
 import AdminShell from "./layouts/AdminShell.vue";
+import CookieConsent from "./components/ui/CookieConsent.vue";
 
 const route = useRoute();
 const isLanding = computed(() => route.meta.layout === "landing");

@@ -237,7 +237,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: **Completed 2026-07-23.** Created `server/.env.example` covering all 30 env vars actually referenced in `server/src` (confirmed via `grep -rhoE "process\.env\.[A-Z_]+" src/`, plus the two Stripe price-ID vars read dynamically by key in `services/billing/stripe.js`), grouped by concern (Server, Auth, OAuth, AI/OpenRouter, Stripe, Email) with comments on which are required-to-boot vs. optional-with-graceful-degradation, matching `client/.env.example`'s no-real-values convention. Includes the two new flags from the previous task (`DEBUG_AUTH_LINKS`, `ALLOW_INSECURE_COOKIES`).
 
-- [ ] **Explicitly configure and test the Content-Security-Policy**
+- [x] **Explicitly configure and test the Content-Security-Policy**
   - Priority: Medium
   - Category: Security
   - Description: `index.js` calls `helmet()` with no configuration, meaning the app relies entirely on `helmet`'s default CSP directives, which have never been explicitly validated against this app's actual external resources (fonts, any CDN scripts, the JSON-LD `<script>` tags injected via `useSeoMeta.js`/`MarketingHeader.vue`).
@@ -247,6 +247,19 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated complexity: Medium
   - Estimated time: 1 day
   - Files affected: `server/src/index.js`
+  - Dependencies: None
+  - Status: **Completed 2026-07-24 — audited every external resource the client actually loads (a dedicated research pass across `client/index.html`, `useSeoMeta.js`/`seo/schema.js`, `YouTubePlayer.vue`, `oauth.js`'s stored `pictureUrl`, `stores/billing.js`'s checkout redirect) before writing a single directive, then configured `helmet({ contentSecurityPolicy: { directives: {...} } })` in `server/src/app.js`: `script-src 'self' 'unsafe-inline' https://www.youtube.com`, `style-src`/`font-src` for Google Fonts, `img-src 'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com` (own uploads + inline base64 chapter images + OAuth avatars), `connect-src`/`frame-src` for the YouTube IFrame API. Everything else (object-src, frame-ancestors, base-uri, form-action, upgrade-insecure-requests) is left at helmet's secure defaults by not overriding those keys. Confirmed Stripe needs no entry at all — billing is a full-page redirect to Stripe-hosted Checkout/Portal, never embedded. Verified directly against a real production-mode build rather than using `Content-Security-Policy-Report-Only` (no reporting endpoint exists to collect violation reports against, so Report-Only would have had nothing to surface them to): built the client, temporarily set `SERVE_CLIENT=true`, loaded the marketing pages through the actual Express+helmet path at `localhost:3000`, and confirmed zero CSP violations in the console plus all 4 JSON-LD `<script>` blocks present and parsing correctly. `'unsafe-inline'` on `script-src` is a known, deliberate gap — see the new follow-up task below — rather than a default left unexamined.**
+
+- [ ] **[Newly discovered 2026-07-24] Drop `'unsafe-inline'` from script-src via nonce-based CSP for JSON-LD**
+  - Priority: Low
+  - Category: Security
+  - Description: The new explicit CSP (see above) had to allow `'unsafe-inline'` on `script-src` specifically because `useSeoMeta.js` injects per-page `<script type="application/ld+json">` structured-data blocks with no nonce/hash plumbing available — `'unsafe-inline'` applies to *all* inline scripts app-wide, not just the JSON-LD ones, which is broader than ideal for XSS defense-in-depth.
+  - Why it matters: A future stored-XSS bug that manages to inject a `<script>` tag would not be blocked by CSP today, because `'unsafe-inline'` is present. This is a real, if secondary, layer of defense being left on the table.
+  - Current implementation: `'unsafe-inline'` on `script-src`.
+  - Recommended implementation: Either (a) generate a per-request nonce in Express, thread it through `@unhead/vue`'s script entries and the SSR prerender pass (`client/scripts/prerender.mjs`), and switch the CSP to `'nonce-<value>'` instead of `'unsafe-inline'`; or (b) since prerendered marketing pages are static per route, precompute a SHA-256 hash of each page's exact JSON-LD content at build time and serve a per-route CSP header (more plumbing, avoids needing per-request nonce generation for otherwise-static pages).
+  - Estimated complexity: Medium
+  - Estimated time: 1 day
+  - Files affected: `server/src/app.js`, `client/src/composables/useSeoMeta.js`, `client/scripts/prerender.mjs`
   - Dependencies: None
   - Status: Unchecked
 
@@ -728,7 +741,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: **Completed 2026-07-23.** Added exactly the recommended attributes to the container div. Client build verified clean.
 
-- [ ] **Add focus trapping and dialog semantics to every modal**
+- [x] **Add focus trapping and dialog semantics to every modal**
   - Priority: High
   - Category: Frontend
   - Description: `useModalBehavior.js` (shared by `UpgradeModal.vue`, `CancelSubscriptionModal.vue`, and every other modal) handles Escape-to-close and body-scroll-lock but not focus trapping, and no modal has `role="dialog"`/`aria-modal="true"`/`aria-labelledby`.
@@ -739,9 +752,9 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 2–3 days
   - Files affected: `client/src/composables/useModalBehavior.js`, `client/src/components/UpgradeModal.vue`, `client/src/components/CancelSubscriptionModal.vue`, any other modal
   - Dependencies: Optionally `@headlessui/vue`
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — hand-rolled rather than adding `@headlessui/vue` (no TS in this codebase, and the project already prefers small composables over new dependencies for behavior this contained). `useModalBehavior.js` now returns a `modalRef` callers bind to the dialog's content panel; on open it captures the triggering element, moves focus to the first focusable descendant (or the panel itself as a `tabindex="-1"` fallback) via `nextTick` (not `requestAnimationFrame`, which never fires in a backgrounded/non-painting tab — this was caught live: the first implementation silently failed to move focus at all when verified in the automated browser pane), and traps Tab/Shift+Tab within the modal's focusable elements; on close it restores focus to the trigger. Added `role="dialog"`/`aria-modal="true"`/`aria-labelledby` (via Vue 3.5's `useId()`, so multiple modal instances never collide on a hardcoded id) to all three modals: `Modal.vue` (used for the delete-account and revoke-sessions confirmations), `UpgradeModal.vue`, `CancelSubscriptionModal.vue`. Verified end-to-end in the Browser pane against the real dev server: registered a throwaway test account, opened the delete-account `Modal.vue` instance, confirmed initial focus lands on the first field, confirmed `Tab` from the last focusable element (the Delete button) wraps back to the first (the password input) rather than escaping to the page behind it, and confirmed `Escape` closes the modal and restores `body` scroll. The fullscreen generation-progress overlay in `UploadPage.vue` was deliberately left out of scope — it has no focusable controls and isn't a dismissible dialog, so focus-trap semantics don't apply to it.**
 
-- [ ] **Run a real accessibility audit against the rendered app**
+- [x] **Run a real accessibility audit against the rendered app**
   - Priority: High
   - Category: Frontend
   - Description: Only 11 of 72 `.vue` files use any `aria-*` attribute, and a repo-wide search found zero uses of the `role` attribute anywhere in the client codebase — quantified directly, not estimated.
@@ -752,7 +765,11 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 2–3 days for the first full pass
   - Files affected: Across `client/src/pages`, `client/src/components`
   - Dependencies: A browser test environment
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — a real axe-core 4.12.1 pass, not a code-only estimate.** Installed `axe-core` as a temporary devDependency, exposed its built file as a static asset (`client/public/__axe-temp.js`, removed again once the audit was done — confirmed gone via a final rebuild) so it could be injected into the actual running app in the Browser pane without needing external network access. Ran it against: the landing page, pricing, FAQ, Settings (including the delete-account confirmation modal open), and Dashboard — covering every marketing-page template, the authenticated app shell, and the modal system touched by the focus-trap task above. Found and fixed real, non-hypothetical issues:
+    - **Critical**: 6 Settings-page form inputs (`first name`, `last name`, `email`, `new email`, 3× password fields) had visible `<label>` text with no `for`/`id` association — added ids and `for` attributes to every one, plus the delete-account modal's unlabeled password field (`aria-label`) and `CancelSubscriptionModal.vue`'s reason `<textarea>`.
+    - **Serious**: multiple `text-primary`/`text-secondary` elements failed 4.5:1 contrast specifically in dark mode against `--color-surface-dark`/`--color-canvas-dark` (design tokens tuned for light backgrounds, never checked against the dark ones) — added `dark:text-indigo-300`/`dark:text-violet-300`/`dark:text-slate-400` overrides at each flagged element (landing hero badge + mock cards, Settings language toggle, Dashboard's upgrade link). Separately, white text on `bg-danger` (`#ef4444`, Tailwind red-500) failed 4.5:1 everywhere it was used as a solid button background (`Modal.vue`'s confirm button, Settings' "update payment method" grace-period button, admin's delete-user button) — darkened all three to `bg-red-600`/`hover:bg-red-700`, verified no other `bg-success`/`bg-warning` + white-text combination exists anywhere else in the codebase.
+    - **Moderate**: zero of the 10 marketing pages (`LandingPage`, `ContactPage`, `BlogPostPage`, `TermsOfServicePage`, `PrivacyPolicyPage`, `BlogIndexPage`, `AboutPage`, `FaqPage`, `PricingPage`, `FeaturesPage`) had a `<main>` landmark — added one to every one (the authenticated `AppShell.vue`/`AdminShell.vue` already had theirs). `MarketingHeader.vue`'s desktop+mobile nav and `MarketingFooter.vue`'s nav all shared the `nav` role with no distinguishing label — added unique `aria-label`s (new `marketing.nav.mainLabel`/`footerLabel` i18n keys, en+mk). Settings' six section headings jumped `h1`→`h3`, skipping a level — corrected to `h2`; the shared `EmptyState.vue` component had the same `h1`→`h3` skip wherever it's the first heading under a page's `h1` (confirmed on Dashboard) — corrected to `h2` there too, which is safe as a page-relative "one level down" default across all 10 of its call sites.
+    Re-ran the full suite after each fix — zero violations on every page/state tested. **Explicitly not covered this pass** (disclosed, not silently skipped): the admin panel's actual content pages (this test account isn't an admin, and granting one requires running `grant-admin.mjs` against the database — out of scope for a verification pass) and `StudyPackagePage.vue`'s rendered-package view (would require a real AI generation call). `@axe-core/playwright` wiring into CI is deferred to whenever the E2E-test task actually adds Playwright, per the task's own recommendation — no E2E runner exists yet to wire it into.**
 
 - [ ] **Measure and report on production bundle size**
   - Priority: Medium
@@ -931,7 +948,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
 
 ## Database
 
-- [ ] **Add the missing `StudyPackage {owner, createdAt}` compound index**
+- [x] **Add the missing `StudyPackage {owner, createdAt}` compound index**
   - Priority: High
   - Category: Database
   - Description: `StudyPackage` has only a single-field index on `owner`; `GET /api/packages`'s actual query shape is `find({owner}).sort({createdAt: -1})`.
@@ -942,7 +959,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 15 minutes
   - Files affected: `server/src/models/StudyPackage.js`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — replaced the single-field `owner` index with `StudyPackageSchema.index({ owner: 1, createdAt: -1 })`. The compound index's leading field still covers owner-only lookups, so nothing was lost; the old single-field index would have been redundant if left in place.**
 
 - [ ] **Add TTL/archival strategy for unbounded append-only collections**
   - Priority: Medium
@@ -1470,7 +1487,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: Lint tooling, test suite
   - Status: **Completed 2026-07-23 (test half only — no lint tooling exists in this repo to run, per both `CLAUDE.md` files).** New `.github/workflows/ci.yml`, two jobs on every push/PR to `main`: `server` runs the new Vitest suite (`npm test`, with dummy JWT env vars), `client` runs the full production build (Vite + SSR prerender). **Correction (found while doing the secret-scanning-hook task below): this workflow was initially placed at `skripta/.github/workflows/ci.yml` — wrong location.** The actual git repository root is one directory above this project (`skripta/` is a subdirectory of the real repo, not the repo itself); GitHub only ever discovers workflows under `.github/workflows/` at the true repo root, so the original placement would never have actually run. Moved to `<repo-root>/.github/workflows/ci.yml` with every `working-directory` corrected to `skripta/server`/`skripta/client`, and a third job (`secrets-scan`, real `gitleaks`) added there too. **Not verified against real GitHub Actions** (no way to trigger a real workflow run from this session) — the commands themselves were verified locally (`npm test` → 125/125 passing as of the ownership-scoping task, `npm run build` → succeeds), but the workflow YAML itself should be watched on its first real push.
 
-- [ ] **Add proper environment separation (dev / staging / production)**
+- [x] **Add proper environment separation (dev / staging / production)**
   - Priority: High
   - Category: DevOps
   - Description: Only a single local `.env` exists today; no staging environment or documented environment-promotion process exists.
@@ -1481,7 +1498,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1–2 days (infrastructure-dependent)
   - Files affected: Infrastructure/hosting configuration
   - Dependencies: Docker images (above), a hosting target
-  - Status: Unchecked
+  - Status: **Partially completed 2026-07-24 — documented the model, not the infrastructure itself.** Actually standing up a staging host is a hosting-provider decision requiring account access this session doesn't have (the same category as rotating leaked credentials or buying a production domain — deferred by mutual agreement). What's done: [`docs/environment-separation.md`](../docs/environment-separation.md) defines the dev/staging/production variable matrix (Mongo instance, Stripe key mode, `CLIENT_ORIGIN`, `DEBUG_AUTH_LINKS`, email sending domain — one row per concern, explicit about what must differ and why) and the promotion process (CI → deploy to staging → manual smoke test → promote the *same* image to production, not a rebuild). Explicitly ties this back to two things already in the codebase that assume this separation exists: `index.js`'s boot-time hard-fails, and `docker-compose.yml`'s local-dev-only Mongo service. Once a hosting target is chosen, the remaining work is purely provisioning against this already-written model.
 
 - [ ] **Set up automated deployment with a rollback path**
   - Priority: High
@@ -1526,7 +1543,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
 
 ## Performance
 
-- [ ] **Add HTTP response compression**
+- [x] **Add HTTP response compression**
   - Priority: Medium
   - Category: Performance
   - Description: `index.js`'s middleware chain (`helmet` → `cors` → `cookieParser` → routes) does not include the `compression` middleware — confirmed by reading the full middleware chain.
@@ -1537,7 +1554,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 30 minutes
   - Files affected: `server/src/index.js`
   - Dependencies: `compression` package
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — installed `compression` and mounted it in `server/src/app.js` right after `helmet()` (app construction lives there now, not `index.js`, since the earlier bootstrap-split task). Default settings (1kb threshold, gzip negotiation) — no per-route tuning needed.**
 
 - [ ] **Introduce a Redis caching layer for read-heavy endpoints**
   - Priority: Low (today) / Medium (at scale)
@@ -1552,7 +1569,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: Redis (introduce alongside the BullMQ migration)
   - Status: Unchecked
 
-- [ ] **Add the missing `StudyPackage` compound index**
+- [x] **Add the missing `StudyPackage` compound index**
   - Priority: High
   - Category: Performance
   - Description: (Cross-listed with Database.) Confirmed missing.
@@ -1563,7 +1580,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 15 minutes
   - Files affected: `server/src/models/StudyPackage.js`
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — see the Database category's identical entry for full details.**
 
 - [ ] **Measure production frontend bundle size**
   - Priority: Medium
@@ -1729,7 +1746,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: `swagger-jsdoc`, `swagger-ui-express`
   - Status: Unchecked
 
-- [ ] **Write a real deployment guide**
+- [x] **Write a real deployment guide**
   - Priority: High
   - Category: Documentation
   - Description: No deployment documentation exists beyond the README's one-line "build client, serve dist/, point at API origin."
@@ -1740,7 +1757,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: New `DEPLOYMENT.md`
   - Dependencies: Docker/CI work (DevOps category)
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — added [`DEPLOYMENT.md`](../DEPLOYMENT.md) at the project root, written as the natural documentation of the Docker/CI infrastructure already built this session: prerequisites, the `docker compose up --build` path, an explicit list of what that compose topology does *not* give you for real production (TLS, secrets manager, Mongo replica set — matching the honesty bar the compose file's own comments already set), the two scaling-gap ADRs called out by name (durable job queue, avatar object storage) as things to resolve before running more than one server instance, the already-implemented health-check/graceful-shutdown wiring an orchestrator should hook into, every one-off `server/scripts/` setup script and when to run it, and a manual deploy/rollback procedure (honest that neither is automated yet). Points to `production_tasks.md`'s own Launch Checklist as the authoritative pre-launch source rather than duplicating it.**
 
 - [ ] **Add a CONTRIBUTING.md**
   - Priority: Low
@@ -1798,7 +1815,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: Legal counsel (recommended)
   - Status: Unchecked
 
-- [ ] **Add a cookie consent mechanism**
+- [x] **Add a cookie consent mechanism**
   - Priority: High
   - Category: Legal
   - Description: The app sets cookies (the `refresh_token` httpOnly cookie, the `csrf_token` cookie, the OAuth state cookie) and uses `localStorage` for theme/locale preferences — no cookie consent banner was found on any sampled page.
@@ -1809,7 +1826,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: `client/src/App.vue`, new consent component
   - Dependencies: None
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — added `client/src/components/ui/CookieConsent.vue`, a small custom component (no new dependency — the CSP audit above already confirmed there's no analytics/tracking cookie in this app today, only strictly-necessary auth/CSRF/OAuth-state cookies plus first-party theme/locale `localStorage`, so this is a one-time disclosure notice, not a granular per-category opt-in/opt-out toggle; the component's own comment flags that it needs to become a real preference center if a non-essential cookie is ever added). Mounted once in `App.vue` outside the landing/admin/app-shell layout switch so it renders on every route. Persists acknowledgement via a `localStorage` flag, same pattern as `stores/theme.js`/`stores/locale.js`. Deliberately starts `ref(false)` and only checks `localStorage` inside `onMounted` (never during setup) — the same SSR-safety pattern those two stores use — since `client/scripts/prerender.mjs` runs this component server-side with no `localStorage` global available; verified by running a full `npm run build` (prerender pass) after adding it with no crash. Added `cookieConsent.*` keys to both `en.js`/`mk.js`. Verified live in the Browser pane: banner shows on first visit, "Got it" dismisses it and writes the flag, and a full page reload after that stays dismissed.**
 
 - [ ] **Document GDPR compliance posture and sub-processor list**
   - Priority: High
@@ -1822,7 +1839,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: New `client/src/content/legal/gdpr.md` or equivalent, `client/src/pages/PrivacyPolicyPage.vue`
   - Dependencies: The real Privacy Policy content (write together)
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 (as internal documentation, not published legal copy) — added [`docs/gdpr-compliance.md`](../docs/gdpr-compliance.md), built by reading every Mongoose model in `server/src/models/` directly rather than guessing: a data-category/legal-basis table, a retention table (including honestly flagging the two real gaps — unbounded `ErrorLog`/`AiUsage` retention — rather than glossing over them), the sub-processor list (Stripe, OpenRouter, Resend, MongoDB, and an explicit "hosting provider: not yet decided" line matching this repo's actual deployment-config-free state), a data-subject-rights table distinguishing what's self-serve today (export, erasure, profile rectification) from what isn't (restrict/object), and an explicit "international transfers: not yet confirmed" open item since OpenRouter's downstream model provider/region isn't pinned anywhere in the codebase. The document opens with an explicit "not reviewed legal copy, not the Privacy Policy itself" disclaimer — deliberately not wired into `PrivacyPolicyPage.vue`, since that page's real content is still the separate Critical/Legal task pending actual legal counsel review, and publishing this technical document as-is in its place would misrepresent an engineering-authored draft as reviewed legal text.**
 
 - [ ] **Document data-retention policy for every collection**
   - Priority: Medium

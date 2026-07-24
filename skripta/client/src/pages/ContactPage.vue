@@ -2,6 +2,7 @@
   <div class="min-h-screen bg-slate-50 dark:bg-canvas-dark text-slate-900 dark:text-white">
     <MarketingHeader />
 
+    <main>
     <div class="max-w-2xl mx-auto px-6 pt-8">
       <Breadcrumbs :items="crumbs" />
     </div>
@@ -38,6 +39,8 @@
         </button>
       </div>
     </div>
+
+    </main>
 
     <MarketingFooter />
   </div>

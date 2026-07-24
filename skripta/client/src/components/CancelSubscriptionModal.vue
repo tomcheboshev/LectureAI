@@ -2,8 +2,15 @@
   <Teleport to="body">
       <div v-if="open" class="fixed inset-0 z-[95] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/50" @click="close"></div>
-        <div class="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
-          <h3 class="font-display font-bold text-lg text-slate-900 dark:text-white mb-1.5">{{ t("settings.billing.cancelModal.title") }}</h3>
+        <div
+          ref="modalRef"
+          role="dialog"
+          aria-modal="true"
+          :aria-labelledby="titleId"
+          tabindex="-1"
+          class="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
+        >
+          <h3 :id="titleId" class="font-display font-bold text-lg text-slate-900 dark:text-white mb-1.5">{{ t("settings.billing.cancelModal.title") }}</h3>
           <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">{{ t("settings.billing.cancelModal.subtitle") }}</p>
 
           <div class="flex flex-col gap-2.5 mb-4">
@@ -40,8 +47,8 @@
           </div>
 
           <div class="mb-4">
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.billing.cancelModal.reasonLabel") }}</label>
-            <textarea v-model="reason" rows="2" maxlength="500" class="input-field text-sm" :placeholder="t('settings.billing.cancelModal.reasonPlaceholder')"></textarea>
+            <label for="cancel-modal-reason" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.billing.cancelModal.reasonLabel") }}</label>
+            <textarea id="cancel-modal-reason" v-model="reason" rows="2" maxlength="500" class="input-field text-sm" :placeholder="t('settings.billing.cancelModal.reasonPlaceholder')"></textarea>
           </div>
 
           <div class="flex justify-end">
@@ -55,7 +62,7 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, useId } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "../composables/useI18n.js";
 import { useBillingStore } from "../stores/billing.js";
@@ -73,12 +80,13 @@ const router = useRouter();
 const billing = useBillingStore();
 const reason = ref("");
 const submitting = ref(false);
+const titleId = useId();
 
 function close() {
   if (submitting.value) return;
   emit("close");
 }
-useModalBehavior(
+const { modalRef } = useModalBehavior(
   () => props.open,
   () => close()
 );

@@ -2,6 +2,7 @@
   <div class="bg-slate-50 dark:bg-canvas-dark text-slate-900 dark:text-white min-h-screen">
     <MarketingHeader />
 
+    <main>
     <template v-if="post">
       <div class="max-w-3xl mx-auto px-6 pt-8">
         <Breadcrumbs :items="crumbs" />
@@ -18,6 +19,8 @@
       <p class="text-slate-500 dark:text-slate-400">{{ t("blogPage.notFound") }}</p>
       <RouterLink to="/blog" class="text-primary hover:underline font-medium">{{ t("marketing.nav.blog") }}</RouterLink>
     </div>
+
+    </main>
 
     <MarketingFooter />
   </div>

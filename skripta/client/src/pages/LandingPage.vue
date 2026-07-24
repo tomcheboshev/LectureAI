@@ -8,13 +8,14 @@
          real standalone pages. -->
     <MarketingHeader />
 
+    <main>
     <!-- Hero -->
     <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center">
       <div class="absolute inset-x-0 -top-20 -z-10 flex justify-center blur-3xl opacity-40 dark:opacity-25">
         <div class="w-[640px] h-[420px] bg-gradient-to-tr from-primary via-secondary to-accent rounded-full"></div>
       </div>
 
-      <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary text-xs font-semibold px-3 py-1 mb-6 animate-fade-up">
+      <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary dark:text-indigo-300 text-xs font-semibold px-3 py-1 mb-6 animate-fade-up">
         <SparklesIcon class="w-3.5 h-3.5" /> {{ t("landing.hero.badge") }}
       </span>
       <h1 class="font-display font-extrabold text-4xl sm:text-6xl leading-[1.05] tracking-tight mb-6 animate-fade-up" style="animation-delay:.05s">
@@ -36,13 +37,13 @@
       <!-- floating mock cards -->
       <div class="relative mt-20 max-w-4xl mx-auto hidden md:block h-64">
         <div class="absolute left-0 top-6 w-56 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark shadow-xl p-4 text-left animate-float">
-          <p class="text-xs font-semibold text-primary mb-1">{{ t("landing.hero.mockQuizLabel") }}</p>
+          <p class="text-xs font-semibold text-primary dark:text-indigo-300 mb-1">{{ t("landing.hero.mockQuizLabel") }}</p>
           <p class="text-sm font-medium">{{ t("landing.hero.mockQuizQuestion") }}</p>
         </div>
         <div class="absolute right-0 top-0 w-60 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark shadow-xl p-4 text-left animate-float" style="animation-delay:1.4s">
-          <p class="text-xs font-semibold text-secondary mb-1">{{ t("landing.hero.mockFlashcardLabel") }}</p>
+          <p class="text-xs font-semibold text-secondary dark:text-violet-300 mb-1">{{ t("landing.hero.mockFlashcardLabel") }}</p>
           <p class="text-sm font-medium">{{ t("landing.hero.mockFlashcardTerm") }}</p>
-          <p class="text-xs text-slate-500 mt-1">{{ t("landing.hero.mockFlashcardDef") }}</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ t("landing.hero.mockFlashcardDef") }}</p>
         </div>
         <div class="absolute left-1/2 -translate-x-1/2 bottom-0 w-64 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark shadow-xl p-4 text-left animate-float" style="animation-delay:0.7s">
           <p class="text-xs font-semibold text-accent mb-1">{{ t("landing.hero.mockAskLabel") }}</p>
@@ -128,6 +129,8 @@
         </button>
       </div>
     </section>
+
+    </main>
 
     <MarketingFooter />
   </div>

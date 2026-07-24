@@ -33,6 +33,12 @@ export default {
   legal: {
     placeholderNotice: "Placeholder values — the bracketed fields below (company name, jurisdiction, contact email) must be replaced with real details before this document is used in production.",
   },
+  cookieConsent: {
+    regionLabel: "Cookie notice",
+    message: "We use strictly necessary cookies to keep you signed in and protect your account. We don't use any tracking or advertising cookies.",
+    learnMore: "Learn more",
+    accept: "Got it",
+  },
   blogPage: {
     heading: "The LectureAI blog",
     subheading: "Study techniques, product notes, and how we think about learning with AI.",
@@ -93,6 +99,8 @@ export default {
       contactUs: "Contact",
       privacy: "Privacy",
       terms: "Terms",
+      mainLabel: "Main",
+      footerLabel: "Footer",
     },
     breadcrumbHome: "Home",
   },

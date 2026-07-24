@@ -7,7 +7,7 @@ const { Schema } = mongoose;
 // never crashes a save, while still indexing the fields we query on.
 const StudyPackageSchema = new Schema(
   {
-    owner: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    owner: { type: Schema.Types.ObjectId, ref: "User", required: true },
 
     // Generation runs asynchronously (extract -> generate -> save); the
     // frontend polls GET /:id/status while this progresses.
@@ -85,5 +85,10 @@ const StudyPackageSchema = new Schema(
   },
   { timestamps: true }
 );
+
+// GET /api/packages queries find({owner}).sort({createdAt: -1}) — a
+// compound index (owner prefix also covers owner-only lookups, so the old
+// single-field index on owner is redundant now).
+StudyPackageSchema.index({ owner: 1, createdAt: -1 });
 
 export default mongoose.model("StudyPackage", StudyPackageSchema);

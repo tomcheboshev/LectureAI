@@ -5,7 +5,7 @@
 
     <!-- Profile -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.profile") }}</h3>
+      <h2 class="font-display font-bold mb-1">{{ t("settings.profile") }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.profileDescription") }}</p>
 
       <div class="flex items-center gap-4 mb-5">
@@ -26,18 +26,18 @@
       <form class="flex flex-col gap-4" @submit.prevent="saveProfile">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.firstName") }}</label>
-            <input v-model="profileForm.firstName" maxlength="50" required class="input-field" />
+            <label for="settings-first-name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.firstName") }}</label>
+            <input id="settings-first-name" v-model="profileForm.firstName" maxlength="50" required class="input-field" />
           </div>
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.lastName") }}</label>
-            <input v-model="profileForm.lastName" maxlength="50" required class="input-field" />
+            <label for="settings-last-name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.lastName") }}</label>
+            <input id="settings-last-name" v-model="profileForm.lastName" maxlength="50" required class="input-field" />
           </div>
         </div>
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.email") }}</label>
+          <label for="settings-email" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.email") }}</label>
           <div class="flex items-center gap-2">
-            <input :value="auth.user?.email" disabled class="input-field opacity-60 cursor-not-allowed" />
+            <input id="settings-email" :value="auth.user?.email" disabled class="input-field opacity-60 cursor-not-allowed" />
             <span v-if="auth.user?.emailVerified" class="badge badge-success shrink-0">{{ t("settings.verified") }}</span>
             <button v-else type="button" :disabled="resending || resendCooldown > 0" class="badge badge-warning shrink-0 hover:bg-warning/20 disabled:opacity-40 transition" @click="resendVerification">
               {{ resending ? t("settings.sending") : resendCooldown > 0 ? t("settings.resendCooldown", { seconds: resendCooldown }) : t("settings.verify") }}
@@ -52,7 +52,7 @@
 
     <!-- Change email -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.emailChange.title") }}</h3>
+      <h2 class="font-display font-bold mb-1">{{ t("settings.emailChange.title") }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.emailChange.description") }}</p>
 
       <div v-if="emailChangeSent" class="rounded-xl border border-success/30 bg-success/5 text-sm text-slate-600 dark:text-slate-300 px-4 py-3">
@@ -61,12 +61,12 @@
       </div>
       <form v-else class="flex flex-col gap-4" @submit.prevent="requestEmailChange">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.emailChange.newEmailLabel") }}</label>
-          <input v-model="emailForm.newEmail" type="email" required class="input-field" :placeholder="t('common.emailPlaceholder')" />
+          <label for="settings-new-email" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.emailChange.newEmailLabel") }}</label>
+          <input id="settings-new-email" v-model="emailForm.newEmail" type="email" required class="input-field" :placeholder="t('common.emailPlaceholder')" />
         </div>
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.emailChange.currentPasswordLabel") }}</label>
-          <input v-model="emailForm.currentPassword" type="password" required autocomplete="current-password" class="input-field" />
+          <label for="settings-email-change-password" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.emailChange.currentPasswordLabel") }}</label>
+          <input id="settings-email-change-password" v-model="emailForm.currentPassword" type="password" required autocomplete="current-password" class="input-field" />
         </div>
         <p v-if="emailChangeError" class="text-sm text-danger">{{ emailChangeError }}</p>
         <button :disabled="requestingEmailChange" class="self-start inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-40 transition">
@@ -77,17 +77,17 @@
 
     <!-- Password -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.changePassword") }}</h3>
+      <h2 class="font-display font-bold mb-1">{{ t("settings.changePassword") }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.passwordDescription") }}</p>
 
       <form class="flex flex-col gap-4" @submit.prevent="changePassword">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.currentPassword") }}</label>
-          <input v-model="passwordForm.currentPassword" type="password" required autocomplete="current-password" class="input-field" />
+          <label for="settings-current-password" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.currentPassword") }}</label>
+          <input id="settings-current-password" v-model="passwordForm.currentPassword" type="password" required autocomplete="current-password" class="input-field" />
         </div>
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.newPassword") }}</label>
-          <input v-model="passwordForm.newPassword" type="password" required autocomplete="new-password" class="input-field" />
+          <label for="settings-new-password" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("settings.newPassword") }}</label>
+          <input id="settings-new-password" v-model="passwordForm.newPassword" type="password" required autocomplete="new-password" class="input-field" />
         </div>
         <p v-if="passwordError" class="text-sm text-danger">{{ passwordError }}</p>
         <button :disabled="changingPassword" class="self-start inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-40 transition">
@@ -98,7 +98,7 @@
 
     <!-- Subscription -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.subscription") }}</h3>
+      <h2 class="font-display font-bold mb-1">{{ t("settings.subscription") }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
         {{ t("settings.currentPlan") }}: <span class="font-semibold capitalize text-slate-700 dark:text-slate-200">{{ auth.user?.plan }}</span>
         <span v-if="sub?.isStudent" class="badge badge-primary ml-1.5">{{ t("settings.billing.student") }}</span>
@@ -116,7 +116,7 @@
       <div v-if="sub?.inGracePeriod" class="rounded-xl border border-danger/30 bg-danger/5 p-4 mb-4">
         <p class="text-sm text-danger mb-3">{{ t("settings.billing.gracePeriod", { date: formatDate(sub.gracePeriodEndsAt) }) }}</p>
         <div class="flex flex-wrap gap-2">
-          <button :disabled="openingPortal" class="inline-flex items-center gap-1.5 rounded-lg bg-danger px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-40 transition" @click="doManageBilling">
+          <button :disabled="openingPortal" class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40 transition" @click="doManageBilling">
             {{ t("settings.billing.updatePaymentMethod") }}
           </button>
           <button v-if="retryableInvoiceId" :disabled="retryingInvoice" class="inline-flex items-center gap-1.5 rounded-lg border-2 border-danger/40 text-danger px-3.5 py-1.5 text-xs font-semibold hover:bg-danger/10 disabled:opacity-40 transition" @click="doRetryInvoice">
@@ -212,19 +212,19 @@
 
     <!-- Language -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h3 class="font-display font-bold mb-1">{{ t("settings.language") }}</h3>
+      <h2 class="font-display font-bold mb-1">{{ t("settings.language") }}</h2>
       <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.languageDescription") }}</p>
       <div class="flex gap-2">
         <button
           class="flex-1 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="lang === 'en' ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
+          :class="lang === 'en' ? 'border-primary bg-primary/5 text-primary dark:text-indigo-300' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
           @click="locale.set('en')"
         >
           English
         </button>
         <button
           class="flex-1 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="lang === 'mk' ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
+          :class="lang === 'mk' ? 'border-primary bg-primary/5 text-primary dark:text-indigo-300' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
           @click="locale.set('mk')"
         >
           Македонски
@@ -234,7 +234,7 @@
 
     <!-- Danger zone -->
     <section class="rounded-2xl border-2 border-danger/30 bg-danger/5 p-5">
-      <h3 class="font-display font-bold text-danger mb-1">{{ t("settings.dangerZone") }}</h3>
+      <h2 class="font-display font-bold text-danger mb-1">{{ t("settings.dangerZone") }}</h2>
       <p class="text-sm text-slate-600 dark:text-slate-300 mb-4">{{ t("settings.dangerZoneDescription") }}</p>
       <button class="inline-flex items-center gap-2 rounded-xl border-2 border-danger/40 text-danger px-4 py-2 text-sm font-semibold hover:bg-danger/10 transition" @click="confirmDeleteOpen = true">
         <TrashIcon class="w-4 h-4" /> {{ t("settings.deleteAccount") }}
@@ -250,7 +250,7 @@
       @confirm="doDeleteAccount"
     >
       <p class="mb-3">{{ t("settings.deleteAccountConfirmBody") }}</p>
-      <input v-model="deletePassword" type="password" class="input-field mb-2" :placeholder="t('settings.passwordPlaceholder')" />
+      <input v-model="deletePassword" type="password" class="input-field mb-2" :placeholder="t('settings.passwordPlaceholder')" :aria-label="t('settings.passwordPlaceholder')" />
       <p v-if="deleteError" class="text-sm text-danger">{{ deleteError }}</p>
     </Modal>
 

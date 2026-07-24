@@ -5,7 +5,7 @@
         <span class="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary text-white font-display font-bold text-sm">L</span>
         <span class="font-display font-bold text-lg">LectureAI</span>
       </RouterLink>
-      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+      <nav :aria-label="t('marketing.nav.mainLabel')" class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
         <RouterLink to="/features" class="hover:text-primary transition">{{ t("marketing.nav.features") }}</RouterLink>
         <RouterLink to="/pricing" class="hover:text-primary transition">{{ t("marketing.nav.pricing") }}</RouterLink>
         <RouterLink to="/blog" class="hover:text-primary transition">{{ t("marketing.nav.blog") }}</RouterLink>
@@ -25,7 +25,7 @@
         </button>
       </div>
     </div>
-    <nav v-if="mobileNavOpen" class="md:hidden flex flex-col border-t border-slate-200/70 dark:border-border-dark px-6 py-3 gap-3 text-sm font-medium text-slate-600 dark:text-slate-300">
+    <nav v-if="mobileNavOpen" :aria-label="t('marketing.nav.mainLabel')" class="md:hidden flex flex-col border-t border-slate-200/70 dark:border-border-dark px-6 py-3 gap-3 text-sm font-medium text-slate-600 dark:text-slate-300">
       <RouterLink to="/features" class="hover:text-primary transition" @click="mobileNavOpen = false">{{ t("marketing.nav.features") }}</RouterLink>
       <RouterLink to="/pricing" class="hover:text-primary transition" @click="mobileNavOpen = false">{{ t("marketing.nav.pricing") }}</RouterLink>
       <RouterLink to="/blog" class="hover:text-primary transition" @click="mobileNavOpen = false">{{ t("marketing.nav.blog") }}</RouterLink>

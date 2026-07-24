@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import authRouter from "./routes/auth.js";
@@ -28,7 +29,46 @@ import { logError, httpLogger } from "./utils/logger.js";
 const app = express();
 
 app.set("trust proxy", 1);
-app.use(helmet());
+// Explicit directives rather than helmet's defaults, validated against
+// every external resource this app actually loads (audited 2026-07-24):
+// - scriptSrc: youtube.com for YouTubePlayer.vue's IFrame API script;
+//   'unsafe-inline' is required for useSeoMeta.js's per-page inline
+//   `<script type="application/ld+json">` JSON-LD blocks on marketing
+//   pages — there's no nonce/hash plumbing through the SSR prerender path
+//   yet, so this is a deliberate, narrower-than-ideal tradeoff (tracked as
+//   a follow-up below) rather than a default left unexamined.
+// - styleSrc/fontSrc: Google Fonts (index.html's <link>) — no other
+//   external stylesheet or self-hosted font exists.
+// - imgSrc: 'self' + data: for the app's own /uploads/avatars/* and
+//   StudyPackage chapter images (base64, stored inline per ADR-0002),
+//   plus Google/GitHub's own OAuth avatar CDNs (oauth.js stores
+//   `pictureUrl` verbatim from the provider and renders it unproxied).
+// - connectSrc/frameSrc: youtube.com again, for the same IFrame API.
+// - Everything else (object-src 'none', frame-ancestors 'self',
+//   base-uri 'self', form-action 'self', upgrade-insecure-requests) is
+//   left at helmet's secure defaults by not overriding those keys.
+// Stripe is never embedded client-side — billing is a full-page redirect
+// to Stripe-hosted Checkout/Portal (stores/billing.js), so no Stripe
+// frame-src/script-src entry is needed.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: ["'self'", "'unsafe-inline'", "https://www.youtube.com"],
+        styleSrc: ["'self'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:", "https://*.googleusercontent.com", "https://avatars.githubusercontent.com"],
+        connectSrc: ["'self'", "https://www.youtube.com"],
+        frameSrc: ["https://www.youtube.com"],
+      },
+    },
+  })
+);
+// Full StudyPackage documents (the bulk of this app's response payloads)
+// can be substantial — compress them rather than relying on an
+// undocumented reverse proxy to do it, since no deployment story exists
+// yet that guarantees one is in front of this process.
+app.use(compression());
 // Structured, per-request logging with an auto-generated req.id — mounted
 // early so req.log is available to every route/middleware after this one.
 // See utils/logger.js for the full rationale.

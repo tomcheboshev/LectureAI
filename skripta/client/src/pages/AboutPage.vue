@@ -1,6 +1,7 @@
 <template>
   <div class="bg-slate-50 dark:bg-canvas-dark text-slate-900 dark:text-white min-h-screen">
     <MarketingHeader />
+    <main>
     <div class="max-w-3xl mx-auto px-6 pt-8">
       <Breadcrumbs :items="crumbs" />
     </div>
@@ -28,6 +29,8 @@
         </button>
       </div>
     </section>
+
+    </main>
 
     <MarketingFooter />
   </div>

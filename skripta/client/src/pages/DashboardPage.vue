@@ -23,7 +23,7 @@
           <span class="badge badge-primary capitalize">{{ t("dashboard.plan.badge", { plan: auth.user?.plan }) }}</span>
           <span v-if="auth.user && !auth.user.emailVerified" class="badge badge-warning">{{ t("dashboard.plan.emailNotVerified") }}</span>
         </div>
-        <RouterLink v-if="auth.user?.plan === 'free'" to="/settings" class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-hover transition">
+        <RouterLink v-if="auth.user?.plan === 'free'" to="/settings" class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary dark:text-indigo-300 hover:text-primary-hover transition">
           {{ t("common.upgradeToPro") }} <ArrowRightIcon class="w-3.5 h-3.5" />
         </RouterLink>
       </div>

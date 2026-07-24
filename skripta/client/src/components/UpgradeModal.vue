@@ -3,11 +3,18 @@
     <Transition name="fade">
       <div v-if="upgrade.open" class="fixed inset-0 z-[95] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/50" @click="upgrade.hide()"></div>
-        <div class="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 max-h-[90vh] overflow-y-auto animate-fade-up">
+        <div
+          ref="modalRef"
+          role="dialog"
+          aria-modal="true"
+          :aria-labelledby="titleId"
+          tabindex="-1"
+          class="relative bg-white dark:bg-surface-dark rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 max-h-[90vh] overflow-y-auto animate-fade-up"
+        >
           <span class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-primary to-secondary text-white mb-4">
             <SparklesIcon class="w-6 h-6" />
           </span>
-          <h3 class="font-display font-extrabold text-xl text-slate-900 dark:text-white mb-1.5">{{ t("upgradeModal.title") }}</h3>
+          <h3 :id="titleId" class="font-display font-extrabold text-xl text-slate-900 dark:text-white mb-1.5">{{ t("upgradeModal.title") }}</h3>
           <p class="text-sm text-slate-600 dark:text-slate-300 mb-5">{{ upgrade.message }}</p>
 
           <ul class="flex flex-col gap-2 mb-5">
@@ -71,7 +78,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, useId } from "vue";
 import { SparklesIcon, CheckIcon, ArrowPathIcon } from "@heroicons/vue/24/outline";
 import { useUpgradeStore } from "../stores/upgrade.js";
 import { useBillingStore } from "../stores/billing.js";
@@ -84,7 +91,8 @@ const billing = useBillingStore();
 const { t } = useI18n();
 const loading = ref(false);
 const error = ref("");
-useModalBehavior(
+const titleId = useId();
+const { modalRef } = useModalBehavior(
   computed(() => upgrade.open),
   () => upgrade.hide()
 );

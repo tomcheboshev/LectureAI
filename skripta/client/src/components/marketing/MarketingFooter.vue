@@ -5,7 +5,7 @@
         <span class="flex items-center justify-center w-6 h-6 rounded-md bg-gradient-to-br from-primary to-secondary text-white font-display font-bold text-xs">L</span>
         <span class="font-display font-semibold text-slate-700 dark:text-slate-200">LectureAI</span>
       </div>
-      <nav class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+      <nav :aria-label="t('marketing.nav.footerLabel')" class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
         <RouterLink to="/features" class="hover:text-primary transition">{{ t("marketing.nav.features") }}</RouterLink>
         <RouterLink to="/pricing" class="hover:text-primary transition">{{ t("marketing.nav.pricing") }}</RouterLink>
         <RouterLink to="/blog" class="hover:text-primary transition">{{ t("marketing.nav.blog") }}</RouterLink>

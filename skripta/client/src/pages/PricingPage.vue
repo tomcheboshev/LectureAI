@@ -1,6 +1,7 @@
 <template>
   <div class="bg-slate-50 dark:bg-canvas-dark text-slate-900 dark:text-white min-h-screen">
     <MarketingHeader />
+    <main>
     <div class="max-w-6xl mx-auto px-6 pt-8">
       <Breadcrumbs :items="crumbs" />
     </div>
@@ -75,6 +76,8 @@
 
       <p class="text-center text-sm text-slate-400 mt-10">{{ t("pricingPage.footnote") }}</p>
     </section>
+
+    </main>
 
     <MarketingFooter />
   </div>

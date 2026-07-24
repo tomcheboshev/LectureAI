@@ -29,7 +29,7 @@
             <button v-else class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-border-dark hover:bg-slate-50 dark:hover:bg-white/5 transition" @click="doUnban">
               {{ t("admin.users.unban") }}
             </button>
-            <button class="px-4 py-2 rounded-lg text-sm font-semibold bg-danger text-white hover:bg-red-600 transition" @click="deleteOpen = true">
+            <button class="px-4 py-2 rounded-lg text-sm font-semibold bg-red-600 text-white hover:bg-red-700 transition" @click="deleteOpen = true">
               {{ t("common.delete") }}
             </button>
           </div>
