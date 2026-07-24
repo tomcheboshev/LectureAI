@@ -177,6 +177,12 @@ h1, h2, h3, h4 {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .callout-icon { flex-shrink: 0; font-size: 1.1em; line-height: 1.4; }
+/* min-width: 0 overrides the flex-item default (min-width: auto), which
+   otherwise refuses to shrink below the content's natural width — without
+   it, a wide KaTeX formula or long label forces this flex row (and every
+   block ancestor up to <html>) to grow past the viewport instead of
+   wrapping/scrolling internally via .katex-display-wrap's overflow-x. */
+.callout-body { min-width: 0; }
 .callout-body :where(p) { margin: 0 0 0.4em; }
 .callout-body :where(p:last-child) { margin-bottom: 0; }
 .callout-label {

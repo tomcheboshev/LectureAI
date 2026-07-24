@@ -461,7 +461,7 @@
 
               <div v-if="formulaSheet.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
                 <h3 class="font-display font-bold text-lg mb-4">{{ t("studyPackage.examPrep.formulaSheetTitle") }}</h3>
-                <div class="grid sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div v-for="(f, i) in formulaSheet" :key="i" class="rounded-xl bg-slate-50 dark:bg-white/5 border border-dashed border-slate-200 dark:border-border-dark p-4">
                     <p class="text-xs font-semibold text-slate-400 mb-1">{{ f.chapterTitle }}</p>
                     <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ f.name }}</p>

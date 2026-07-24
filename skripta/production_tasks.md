@@ -807,7 +807,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: Backend pagination (Item in Backend category)
   - Status: Unchecked
 
-- [ ] **Verify mobile/tablet rendering of the content-dense `StudyPackagePage.vue`**
+- [x] **Verify mobile/tablet rendering of the content-dense `StudyPackagePage.vue`**
   - Priority: High
   - Category: Frontend
   - Description: This page renders the heaviest, most varied content in the app (tables, code blocks, diagrams, LaTeX) via `v-html`; no rendered-viewport verification has been performed.
@@ -818,7 +818,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: `client/src/pages/StudyPackagePage.vue` and its component family
   - Dependencies: A completed test package to render against
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24.** Since the browser tool's screenshot capture was unreliable in this session (timed out consistently), verification used a more precise method: a synthetic MongoDB-inserted test package deliberately stress-testing every overflow-risk surface (a wide 8-column markdown table, two long display-mode LaTeX formulas, a Mermaid diagram, a JS code playground) was rendered at 375px/768px/1024px, and `document.documentElement.scrollWidth` vs `clientWidth` was checked (plus a DOM sweep for any individual leaf element wider than the viewport) across all 12 tabs at each width — a stricter, exhaustive check than eyeballing screenshots would have caught. **Found and fixed two real horizontal-overflow bugs**, both the same underlying CSS mistake in two different layout contexts: (1) `.callout` (used by every `InfoCard.vue` instance — key ideas, formulas, common mistakes, etc.) is a flex row whose `.callout-body` child had no `min-width` rule; a flex item's default `min-width: auto` refuses to shrink below its content's natural width, so a wide KaTeX-rendered formula or long label forced the whole row — and every block ancestor up to `<html>` — to grow past the viewport instead of wrapping or letting `.katex-display-wrap`'s own `overflow-x: auto` actually engage. Fixed with `.callout-body { min-width: 0; }` in `style.css`. (2) The Exam Prep tab's formula-sheet grid (`class="grid sm:grid-cols-2 gap-3"`) had no explicit `grid-cols-1` below the `sm` breakpoint, so on mobile it fell back to an unconstrained implicit grid track (missing Tailwind's `minmax(0, 1fr)`, which only applies once `sm:grid-cols-2` activates), letting the same katex-display-wrap div blow out the cell. Fixed by adding the explicit base `grid-cols-1` in `StudyPackagePage.vue`. After both fixes, `scrollWidth` matched `clientWidth` exactly (zero overflow) on every one of the 12 tabs at all three widths. **Scope note**: ~30 other `grid sm:/md:/lg:grid-cols-*` divs exist elsewhere in the codebase with the same missing-base-`grid-cols-1` pattern, but weren't touched — most hold plain wrapping text/numbers (stat tiles, pricing cards) that can't trigger this failure mode the way an unbreakable KaTeX/code element can, and fixing them wasn't backed by an observed bug; flagged as a pattern to watch if a similar overflow is ever reported on those pages. Verified `npm run build` (client) succeeds after the changes. Test package cleaned up from MongoDB after verification.
 
 - [ ] **Add automated visual regression testing**
   - Priority: Low
