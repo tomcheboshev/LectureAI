@@ -1,0 +1,32 @@
+# Both apps live under skripta/ (the actual project checkout is a
+# subdirectory of this repo, not the repo root itself — see the root
+# CLAUDE.md and this same quirk's effect on .github/workflows/ci.yml) —
+# directory paths below are relative to the repo root, matching where the
+# two package.json/package-lock.json pairs actually live.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/skripta/server"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "server"
+
+  - package-ecosystem: "npm"
+    directory: "/skripta/client"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "client"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "ci"

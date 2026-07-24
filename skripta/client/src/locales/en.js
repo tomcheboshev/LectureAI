@@ -408,6 +408,8 @@ export default {
       title: "No matches",
       description: "Nothing matches “{query}”. Try a different search.",
     },
+    loadMore: "Load more",
+    loadingMore: "Loading…",
   },
   analytics: {
     title: "Analytics",

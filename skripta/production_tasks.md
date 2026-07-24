@@ -263,7 +263,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: None
   - Status: Unchecked
 
-- [ ] **Validate uploaded file signatures (magic bytes), not just extension/mimetype**
+- [x] **Validate uploaded file signatures (magic bytes), not just extension/mimetype**
   - Priority: Medium
   - Category: Security
   - Description: `extractFileText` in `routes/packages.js` branches on file extension and/or client-supplied `mimetype` — both are attacker-controlled strings, not verified against the file's actual binary signature.
@@ -274,7 +274,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 3–4 hours
   - Files affected: `server/src/routes/packages.js`
   - Dependencies: `file-type` package
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — added `verifyFileSignature(file, kind)` to `server/src/routes/packages.js`, called as the first line of every branch in `extractFileText`, before any parser (`pdf-parse`, `mammoth`, `officeparser`, `sharp`) touches the buffer.** Binary formats (pdf/docx/pptx/png/jpg) must positively match their claimed type via `file-type`'s magic-byte detection. Plain-text formats (txt/md/srt/vtt) have no magic bytes of their own to positively match, so those are instead rejected if `file-type` DOES detect a real binary signature — catching a renamed executable/image/archive pretending to be a text file, which a positive-only check would have missed entirely. (`file-type@22.0.1` was already an unused dependency in `package.json` — presumably added in anticipation of this exact task in an earlier phase — now actually wired up.) Added `server/src/routes/uploadSignature.test.js` (8 tests): a genuinely valid PNG is accepted, the same PNG's real bytes disguised as `.jpg`/`.pdf`/`.txt` are all rejected, genuine plain text with no binary signature is accepted, thrown errors carry `status: 400`/`userFacing: true` for `respondError` to render correctly, and — the case that actually proves gate ordering — a disguised file is rejected with the signature-specific error message rather than a downstream parser's generic failure. Full suite: 144/144 passing.**
 
 - [ ] **Add malware/virus scanning for uploaded files**
   - Priority: Low
@@ -302,7 +302,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: `gitleaks`, `husky`
   - Status: **Completed 2026-07-23, with a real structural finding along the way.** Discovered while wiring this up: **the actual git repository root is one directory above this project** (`C:\Users\tomce\Downloads\skripta\`, containing `.git`) — this project (`client/`, `server/`, this `production_tasks.md`) lives in a `skripta/` subdirectory of that repo, which is why `npx husky init` silently failed (`.git can't be found` — it assumes cwd == git root). This also meant the `.github/workflows/ci.yml` added in an earlier task was in the wrong place entirely (GitHub only discovers workflows at the true repo root) — **moved to `<repo-root>/.github/workflows/ci.yml`** with its `working-directory` paths corrected to `skripta/server`/`skripta/client`. Implementation: dropped the `husky` npm dependency (its own auto-setup doesn't handle this nesting) in favor of a small hand-rolled `scripts/setup-git-hooks.mjs` (run via `prepare`) that resolves the true git root via `git rev-parse --show-toplevel` and sets `core.hooksPath` correctly regardless of nesting or invocation directory. `.husky/pre-commit` runs a new zero-dependency `scripts/scan-staged-secrets.mjs` against staged files (Stripe/AWS/MongoDB/OpenRouter/Resend key shapes + a generic `*_SECRET`/`*_KEY`/`*_TOKEN` pattern with placeholder-value allowlisting) — **verified it actually blocks** a planted fake secret (exit 1) in a live test. Real `gitleaks` (comprehensive signature database, unlike the local hand-rolled scanner) now runs as the authoritative CI gate via `gitleaks/gitleaks-action@v2`.
 
-- [ ] **Fix the two open `npm audit` findings**
+- [x] **Fix the two open `npm audit` findings**
   - Priority: Medium
   - Category: Security
   - Description: `body-parser` <1.20.6 (server, transitive via express, DoS-via-disabled-size-limit) and `dompurify` <=3.4.11 (client, transitive likely via mermaid, sanitizer-bypass) each have one low-severity advisory with an available fix, confirmed via `npm audit --omit=dev` run live against both lockfiles.
@@ -313,9 +313,10 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 15 minutes plus manual smoke test
   - Files affected: `server/package-lock.json`, `client/package-lock.json`
   - Dependencies: None
+  - Status: **Completed 2026-07-24 — `npm audit fix` in both `server/` and `client/`, both now report 0 vulnerabilities.** Sanity-checked the client fix's dependency churn before applying it — the dry-run touched an oddly-named `@devframes/hub`/`@devframes/json-render` pair that looked suspicious at a glance; verified via `npm ls`/`npm view` that it's a legitimate, already-present transitive dependency of `@unhead/vue`'s Vite DevTools integration (maintained by a known Vue/Vite ecosystem maintainer), not something newly or maliciously introduced. Smoke-tested afterward: full `npm run build` (client, including the SSR prerender pass) and the full Vitest suite (server, 136/136) both still pass.**
   - Status: Unchecked
 
-- [ ] **Add Dependabot/Renovate for ongoing dependency health**
+- [x] **Add Dependabot/Renovate for ongoing dependency health**
   - Priority: Medium
   - Category: Security
   - Description: No automated dependency-update tooling exists.
@@ -326,6 +327,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 30 minutes
   - Files affected: New `.github/dependabot.yml`
   - Dependencies: CI in place to gate auto-merges (recommended, not required)
+  - Status: **Completed 2026-07-24 — added `.github/dependabot.yml` at the true repo root (same nesting quirk as `ci.yml`: the actual project lives under `skripta/`, not the repo root itself, so directory paths are `/skripta/server` and `/skripta/client`), weekly npm update PRs for both apps plus a weekly `github-actions` ecosystem entry to keep `ci.yml`'s own action versions current. Not verified against real GitHub (same caveat as `ci.yml`'s own status note — no way to trigger a real Dependabot run from this session), but the YAML shape matches GitHub's documented schema.**
   - Status: Unchecked
 
 - [ ] **Add explicit prompt-injection hardening**
@@ -659,7 +661,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: `swagger-jsdoc`, `swagger-ui-express`
   - Status: Unchecked
 
-- [ ] **Add pagination to `GET /api/packages`**
+- [x] **Add pagination to `GET /api/packages`**
   - Priority: Medium
   - Category: Backend
   - Description: Returns every owned package in one response with no limit/offset, unlike `GET /billing/invoices` which correctly caps at `.limit(100)`.
@@ -670,6 +672,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 1 day
   - Files affected: `server/src/routes/packages.js`, `client/src/pages/DashboardPage.vue`
   - Dependencies: `StudyPackage {owner, createdAt}` compound index
+  - Status: **Completed 2026-07-24 — full server + client implementation, not just the backend half.** `GET /api/packages?limit=&cursor=` is now cursor-based (default page 60, max 200 per request), keyed on the `{owner, createdAt}` compound index, returning `{items, nextCursor}` — `nextCursor` is the last item's `createdAt`, `null` once there's no more. Fetches `limit + 1` to detect a next page without a separate `countDocuments` query. The real design problem this task's own estimate anticipated: the Dashboard previously computed its stats cards (total quiz questions, total flashcards, distinct subjects) and its subject-filter dropdown by summing/scanning the *entire* fetched package list client-side — switching to paginated fetching would have silently made those wrong (only reflecting whatever page happened to be loaded) unless something else supplied the true totals. Added a new `GET /api/packages/stats` aggregation endpoint (`$group`/`$sum`/`$addToSet` over ALL of the user's packages, not a page of them) and switched `DashboardPage.vue`'s stats cards and subject filter to read from it instead. `packages.value` now holds only what's been paged in; a "Load more" button (new `dashboard.loadMore`/`loadingMore` i18n keys, en+mk) appends the next page via the returned cursor. **Disclosed, real limitation, not silently papered over**: the search/status-filter bar still only searches packages already paged in (documented in a code comment) — a user with more packages than one page holds needs to "Load more" before searching finds something further back; making search itself server-side is out of scope for this task's own estimate and would be a separate, larger change. Added `server/src/routes/packagesPagination.test.js` (7 tests): page ordering/size, cursor continuity with no overlap between pages, `nextCursor: null` on the last page, ownership isolation, limit clamping, and the stats aggregation's correctness (including the zero-packages case). Full suite: 151/151 passing. Verified live in the Browser pane: both endpoints return 200, Dashboard renders correctly with real server-computed zeros for a fresh account.**
   - Status: Unchecked
 
 - [ ] **Migrate the in-process job queue to BullMQ + Redis**
@@ -1017,7 +1020,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
 
 ## File Processing
 
-- [ ] **Validate uploaded file signatures (magic bytes)**
+- [x] **Validate uploaded file signatures (magic bytes)**
   - Priority: Medium
   - Category: File Processing
   - Description: (Cross-listed with Security.) `extractFileText` branches on extension/mimetype only.
@@ -1028,7 +1031,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: 3–4 hours
   - Files affected: `server/src/routes/packages.js`
   - Dependencies: `file-type` package
-  - Status: Unchecked
+  - Status: **Completed 2026-07-24 — see the Security category's identical entry for full details.**
 
 - [ ] **Add malware scanning for uploaded files**
   - Priority: Low

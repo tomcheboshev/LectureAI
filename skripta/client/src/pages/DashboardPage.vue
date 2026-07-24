@@ -11,10 +11,10 @@
     </div>
 
     <div v-if="!loading && !error" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-      <StatsCard :icon="RectangleStackIcon" :value="packages.length" :label="t('dashboard.stats.studyPackages')" tint="bg-primary/10" icon-color="text-primary" />
-      <StatsCard :icon="QuestionMarkCircleIcon" :value="totalQuiz" :label="t('dashboard.stats.quizQuestions')" tint="bg-accent/10" icon-color="text-accent" />
-      <StatsCard :icon="Squares2X2Icon" :value="totalFlashcards" :label="t('dashboard.stats.flashcards')" tint="bg-secondary/10" icon-color="text-secondary" />
-      <StatsCard :icon="AcademicCapIcon" :value="subjectCount" :label="t('dashboard.stats.subjects')" tint="bg-success/10" icon-color="text-success" />
+      <StatsCard :icon="RectangleStackIcon" :value="stats.totalPackages" :label="t('dashboard.stats.studyPackages')" tint="bg-primary/10" icon-color="text-primary" />
+      <StatsCard :icon="QuestionMarkCircleIcon" :value="stats.totalQuiz" :label="t('dashboard.stats.quizQuestions')" tint="bg-accent/10" icon-color="text-accent" />
+      <StatsCard :icon="Squares2X2Icon" :value="stats.totalFlashcards" :label="t('dashboard.stats.flashcards')" tint="bg-secondary/10" icon-color="text-secondary" />
+      <StatsCard :icon="AcademicCapIcon" :value="stats.subjects.length" :label="t('dashboard.stats.subjects')" tint="bg-success/10" icon-color="text-success" />
     </div>
 
     <div v-if="!loading && !error && auth.limits" class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-8">
@@ -59,7 +59,7 @@
         class="rounded-lg border border-slate-200 dark:border-border-dark bg-white dark:bg-surface-dark px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition"
       >
         <option value="">{{ t("dashboard.filters.allSubjects") }}</option>
-        <option v-for="s in subjects" :key="s" :value="s">{{ s }}</option>
+        <option v-for="s in stats.subjects" :key="s" :value="s">{{ s }}</option>
       </select>
       <select
         v-model="statusFilter"
@@ -102,6 +102,21 @@
     <div v-else class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <PackageCard v-for="p in filtered" :key="p._id" :pkg="p" @refresh="reload" />
     </div>
+
+    <!-- Only meaningful once there are more packages than the current page
+         holds (Pro/Enterprise users past the default page size) — search
+         and filtering above only apply to packages already loaded, so this
+         is also the way to bring the rest into scope. -->
+    <div v-if="!loading && !error && nextCursor" class="flex justify-center mt-6">
+      <button
+        :disabled="loadingMore"
+        class="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-border-dark px-5 py-2.5 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50 transition"
+        @click="loadMore"
+      >
+        <ArrowPathIcon v-if="loadingMore" class="w-4 h-4 animate-spin" />
+        {{ loadingMore ? t("dashboard.loadingMore") : t("dashboard.loadMore") }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -110,7 +125,7 @@ import { ref, computed, onMounted } from "vue";
 import { RouterLink } from "vue-router";
 import {
   PlusIcon, RectangleStackIcon, QuestionMarkCircleIcon,
-  Squares2X2Icon, AcademicCapIcon, MagnifyingGlassIcon, ArrowRightIcon,
+  Squares2X2Icon, AcademicCapIcon, MagnifyingGlassIcon, ArrowRightIcon, ArrowPathIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
@@ -123,8 +138,18 @@ import EmptyState from "../components/ui/EmptyState.vue";
 const toast = useToastStore();
 const auth = useAuthStore();
 const { t } = useI18n();
+// `packages` only holds what's been paged in so far — GET /api/packages is
+// cursor-paginated (server/src/routes/packages.js) rather than returning
+// every package in one response, which used to be a real unbounded-payload
+// risk for Pro/Enterprise users with hundreds of packages. Stats cards and
+// the subject filter read from the separate /packages/stats aggregation
+// instead of summing `packages`, so they stay accurate for ALL of a user's
+// packages even when only the first page is loaded.
 const packages = ref([]);
+const stats = ref({ totalPackages: 0, totalQuiz: 0, totalFlashcards: 0, subjects: [] });
+const nextCursor = ref(null);
 const loading = ref(true);
+const loadingMore = ref(false);
 const error = ref("");
 const query = ref("");
 const subjectFilter = ref("");
@@ -143,11 +168,11 @@ function formatStorage(chars) {
   return `${(n / 1000000).toFixed(1)}M chars`;
 }
 
-const totalQuiz = computed(() => packages.value.reduce((sum, p) => sum + (p.quizCount || 0), 0));
-const totalFlashcards = computed(() => packages.value.reduce((sum, p) => sum + (p.flashcardCount || 0), 0));
-const subjects = computed(() => [...new Set(packages.value.map((p) => p.metadata?.subject).filter(Boolean))].sort());
-const subjectCount = computed(() => subjects.value.length);
-
+// Search/filter only apply to packages already paged in — a real,
+// disclosed limitation (not silently incomplete) for a user with more
+// packages than fit on one page; "Load more" is how the rest come into
+// scope, same page as the subject filter's options (server-aggregated
+// across ALL of a user's packages, not just loaded ones).
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
   return packages.value.filter((p) => {
@@ -163,19 +188,38 @@ const filtered = computed(() => {
   });
 });
 
+async function loadFirstPage() {
+  const [list, s] = await Promise.all([api.listPackages(), api.getPackageStats()]);
+  packages.value = list.items;
+  nextCursor.value = list.nextCursor;
+  stats.value = s;
+}
+
 async function reload() {
   try {
-    const [list] = await Promise.all([api.listPackages(), auth.fetchMe().catch(() => {})]);
-    packages.value = list;
+    await Promise.all([loadFirstPage(), auth.fetchMe().catch(() => {})]);
   } catch (e) {
     toast.error(e.message);
   }
 }
 
+async function loadMore() {
+  if (!nextCursor.value || loadingMore.value) return;
+  loadingMore.value = true;
+  try {
+    const list = await api.listPackages(nextCursor.value);
+    packages.value = [...packages.value, ...list.items];
+    nextCursor.value = list.nextCursor;
+  } catch (e) {
+    toast.error(e.message);
+  } finally {
+    loadingMore.value = false;
+  }
+}
+
 onMounted(async () => {
   try {
-    const [list] = await Promise.all([api.listPackages(), auth.fetchMe().catch(() => {})]);
-    packages.value = list;
+    await Promise.all([loadFirstPage(), auth.fetchMe().catch(() => {})]);
   } catch (e) {
     error.value = e.message;
     toast.error(t("toasts.loadPackagesFailed"));

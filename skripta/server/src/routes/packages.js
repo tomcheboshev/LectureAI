@@ -1,5 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
+import { fileTypeFromBuffer } from "file-type";
 import StudyPackage from "../models/StudyPackage.js";
 import { requireAuth } from "../middleware/auth.js";
 import { respondError } from "../utils/httpError.js";
@@ -89,36 +90,84 @@ function fileExt(originalname) {
   return (originalname.split(".").pop() || "").toLowerCase();
 }
 
+// Binary formats file-type can positively verify via magic bytes, keyed to
+// the file_type value each branch below already uses.
+const SIGNATURE_EXTENSIONS = { pdf: ["pdf"], docx: ["docx"], pptx: ["pptx"], png: ["png"], jpg: ["jpg"] };
+
+function signatureError(originalname, detail) {
+  const e = new Error(`"${originalname}" doesn't look like a valid file — ${detail}.`);
+  e.status = 400;
+  e.userFacing = true;
+  return e;
+}
+
+// Rejects a file whose actual binary content doesn't match what its
+// filename extension and client-supplied mimetype claim — both are
+// attacker-controlled strings, not proof of what the buffer actually
+// contains. Runs before any format-specific parser (pdf-parse, mammoth,
+// officeparser, sharp) ever touches the buffer.
+export async function verifyFileSignature(file, kind) {
+  const detected = await fileTypeFromBuffer(file.buffer);
+  const expected = SIGNATURE_EXTENSIONS[kind];
+
+  if (expected) {
+    if (!detected || !expected.includes(detected.ext)) {
+      throw signatureError(file.originalname, `its content doesn't match its ${kind.toUpperCase()} extension`);
+    }
+    return;
+  }
+
+  // Plain-text formats (txt/md/srt/vtt) have no magic bytes of their own to
+  // positively match — but a genuine text file also has none for file-type
+  // to detect. If file-type DOES detect a binary signature here, the
+  // upload is something else (an executable, an image, an archive)
+  // renamed to look like text — exactly what this check exists to catch.
+  if (detected) {
+    throw signatureError(file.originalname, "its content doesn't match a plain text file");
+  }
+}
+
 // Extracts text and embedded images from one uploaded file based on its
 // extension/mimetype. Every text result passes through cleanExtractedText
 // (the pipeline's "Clean Text" stage) and every image list through
 // filterRelevantImages ("Extract Images" stage's local relevance filter) —
 // both run once, here, so nothing downstream needs to repeat them.
-async function extractFileText(file, ctx) {
+// Named export (alongside the route's default export) so the magic-byte
+// signature gate can be unit-tested directly — extraction itself runs
+// inside an enqueued background job, not the request/response cycle, so
+// there's no HTTP response to assert against for this specific check.
+export async function extractFileText(file, ctx) {
   const ext = fileExt(file.originalname);
 
   if (ext === "pdf" || file.mimetype === "application/pdf") {
+    await verifyFileSignature(file, "pdf");
     const [text, rawImages] = await Promise.all([extractPdfText(file.buffer), extractPdfImages(file.buffer)]);
     return { text: cleanExtractedText(text), file_type: "pdf", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "docx" || file.mimetype.includes("wordprocessingml.document")) {
+    await verifyFileSignature(file, "docx");
     const [text, rawImages] = await Promise.all([extractDocxText(file.buffer), extractDocxImages(file.buffer)]);
     return { text: cleanExtractedText(text), file_type: "docx", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "pptx" || file.mimetype.includes("presentationml.presentation")) {
+    await verifyFileSignature(file, "pptx");
     const [text, rawImages] = await Promise.all([extractPptxText(file.buffer), extractPptxImages(file.buffer)]);
     return { text: cleanExtractedText(text), file_type: "pptx", images: await filterRelevantImages(rawImages) };
   }
   if (ext === "srt" || ext === "vtt") {
+    await verifyFileSignature(file, ext);
     return { text: cleanExtractedText(extractSubtitleText(file.buffer)), file_type: ext, images: [] };
   }
   if (ext === "txt" || file.mimetype === "text/plain") {
+    await verifyFileSignature(file, "txt");
     return { text: cleanExtractedText(file.buffer.toString("utf-8")), file_type: "txt", images: [] };
   }
   if (ext === "md" || file.mimetype === "text/markdown") {
+    await verifyFileSignature(file, "md");
     return { text: cleanExtractedText(file.buffer.toString("utf-8")), file_type: "md", images: [] };
   }
   if (IMAGE_MIMETYPES[ext]) {
+    await verifyFileSignature(file, ext === "jpeg" ? "jpg" : ext);
     return { text: await extractImageText(file.buffer, IMAGE_MIMETYPES[ext], ctx), file_type: "image", images: [] };
   }
 
@@ -606,28 +655,44 @@ router.post("/from-files", uploadConcurrencyGate, upload.array("files", HARD_FIL
   }
 });
 
-// GET /api/packages  — light list for the home page (this user's packages only)
+const PACKAGES_PAGE_SIZE_DEFAULT = 60;
+const PACKAGES_PAGE_SIZE_MAX = 200;
+
+// GET /api/packages?limit=&cursor=  — light list for the home page (this
+// user's packages only). Cursor-based (not offset-based) so a page stays
+// stable even if packages are created/deleted between requests — the
+// cursor is the createdAt of the last item on the previous page, paired
+// with the {owner, createdAt} compound index. `cursor` is optional (first
+// page); the response's `nextCursor` is null once there's nothing more.
 router.get("/", async (req, res) => {
-  const docs = await StudyPackage.find(
-    { owner: req.userId },
-    {
-      metadata: 1,
-      createdAt: 1,
-      source: 1,
-      status: 1,
-      progress: 1,
-      "sources.filename": 1,
-      "sources.file_type": 1,
-      "sources.order": 1,
-      "quiz.question": 1,
-      "flashcards.front": 1,
-    }
-  )
+  const limit = Math.min(PACKAGES_PAGE_SIZE_MAX, Math.max(1, Number(req.query.limit) || PACKAGES_PAGE_SIZE_DEFAULT));
+  const cursorDate = req.query.cursor ? new Date(req.query.cursor) : null;
+  const query = { owner: req.userId };
+  if (cursorDate && !Number.isNaN(cursorDate.getTime())) {
+    query.createdAt = { $lt: cursorDate };
+  }
+
+  const docs = await StudyPackage.find(query, {
+    metadata: 1,
+    createdAt: 1,
+    source: 1,
+    status: 1,
+    progress: 1,
+    "sources.filename": 1,
+    "sources.file_type": 1,
+    "sources.order": 1,
+    "quiz.question": 1,
+    "flashcards.front": 1,
+  })
     .sort({ createdAt: -1 })
+    .limit(limit + 1) // fetch one extra to know whether a next page exists, without a separate count query
     .lean();
 
-  res.json(
-    docs.map((d) => ({
+  const hasMore = docs.length > limit;
+  const page = hasMore ? docs.slice(0, limit) : docs;
+
+  res.json({
+    items: page.map((d) => ({
       _id: d._id,
       metadata: d.metadata,
       createdAt: d.createdAt,
@@ -637,8 +702,37 @@ router.get("/", async (req, res) => {
       progress: d.progress,
       quizCount: d.quiz?.length || 0,
       flashcardCount: d.flashcards?.length || 0,
-    }))
-  );
+    })),
+    nextCursor: hasMore ? page[page.length - 1].createdAt.toISOString() : null,
+  });
+});
+
+// GET /api/packages/stats — lightweight aggregate counters for the
+// dashboard's stats cards (total quiz questions/flashcards, distinct
+// subjects), computed server-side via a Mongo aggregation instead of
+// requiring the client to have fetched every package to sum them itself —
+// this is what makes the paginated list above safe to actually page
+// through instead of just being unbounded-with-extra-steps.
+router.get("/stats", async (req, res) => {
+  const [agg] = await StudyPackage.aggregate([
+    { $match: { owner: req.userId } },
+    {
+      $group: {
+        _id: null,
+        totalPackages: { $sum: 1 },
+        totalQuiz: { $sum: { $size: { $ifNull: ["$quiz", []] } } },
+        totalFlashcards: { $sum: { $size: { $ifNull: ["$flashcards", []] } } },
+        subjects: { $addToSet: "$metadata.subject" },
+      },
+    },
+  ]);
+
+  res.json({
+    totalPackages: agg?.totalPackages || 0,
+    totalQuiz: agg?.totalQuiz || 0,
+    totalFlashcards: agg?.totalFlashcards || 0,
+    subjects: (agg?.subjects || []).filter(Boolean).sort(),
+  });
 });
 
 // GET /api/packages/:id

@@ -406,6 +406,8 @@ export default {
       title: "Нема совпаѓања",
       description: "Ништо не се совпаѓа со „{query}“. Пробајте поинакво пребарување.",
     },
+    loadMore: "Вчитај повеќе",
+    loadingMore: "Вчитување…",
   },
   analytics: {
     title: "Аналитика",

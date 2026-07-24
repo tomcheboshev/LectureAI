@@ -155,7 +155,8 @@ export const api = {
   getReferral: () => http.get("/referrals/mine").then((r) => r.data),
 
   // Study packages
-  listPackages: () => http.get("/packages").then((r) => r.data),
+  listPackages: (cursor) => http.get("/packages", { params: cursor ? { cursor } : undefined }).then((r) => r.data),
+  getPackageStats: () => http.get("/packages/stats").then((r) => r.data),
   getPackage: (id) => http.get(`/packages/${id}`).then((r) => r.data),
   renamePackage: (id, video_title) => http.patch(`/packages/${id}`, { video_title }).then((r) => r.data),
   duplicatePackage: (id) => http.post(`/packages/${id}/duplicate`).then((r) => r.data),
