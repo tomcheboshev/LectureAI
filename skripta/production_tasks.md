@@ -1404,7 +1404,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Dependencies: A registered production domain
   - Status: Unchecked
 
-- [ ] **Confirm the blog has real published content before launch**
+- [x] **Confirm the blog has real published content before launch**
   - Priority: Medium
   - Category: SEO
   - Description: `/blog` is a prerendered, sitemapped route, and `generate-sitemap.mjs` explicitly tolerates the blog content directory (`client/src/content/blog`) not existing yet — meaning it may currently be empty.
@@ -1415,6 +1415,7 @@ Companion documents: `PRODUCTION_AUDIT.md` (narrative findings) and `PRODUCTION_
   - Estimated time: Depends on content plan
   - Files affected: `client/src/content/blog/`, `client/src/router/index.js`
   - Dependencies: A content plan
+  - Status: **Confirmed 2026-07-24 — not empty.** `client/src/content/blog/` has 3 real, substantive posts (`spaced-repetition-explained.md`, `how-to-take-better-lecture-notes.md`, `ai-tutor-grounded-answers.md`, ~430–480 words each, dated June 2026), each with real frontmatter (title/description/date/slug) and genuine, well-written body content (checked one in full — cites Ebbinghaus's forgetting curve, gives a concrete day-by-day review schedule — not placeholder/lorem text). All 3 confirmed prerendering correctly (`Prerendered /blog/<slug>` in every build this session's log output). No action needed.
   - Status: Unchecked
 
 - [ ] **Add richer structured data for Pricing and FAQ pages**
