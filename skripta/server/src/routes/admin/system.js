@@ -6,11 +6,6 @@ import ErrorLog from "../../models/ErrorLog.js";
 
 const router = Router();
 
-// GET /api/admin/system/queue
-router.get("/queue", (_req, res) => {
-  res.json(getQueueStatus());
-});
-
 // GET /api/admin/system/errors?level=&page=&limit=
 router.get("/errors", async (req, res) => {
   try {

@@ -164,6 +164,13 @@ app.use((err, req, res, _next) => {
     return res.status(400).json({ error: "Invalid JSON body." });
   }
   if (err.code === "LIMIT_FILE_SIZE") {
+    // Avatar uploads have a flat cap unrelated to any subscription plan —
+    // the plan-tiered message below is correct for study-package uploads
+    // but was confusingly wrong here (a phone photo has nothing to do with
+    // "your plan"), and was the actual cause of a real user-reported bug.
+    if (req.path.startsWith("/api/auth/avatar")) {
+      return res.status(400).json({ error: "Image is too large. Please choose a photo under 10MB." });
+    }
     return res.status(400).json({ error: "File is too large for your plan." });
   }
   if (err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE") {

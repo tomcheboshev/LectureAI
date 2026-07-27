@@ -30,16 +30,6 @@
         </div>
       </div>
 
-      <div>
-        <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("upload.fields.difficultyLabel") }}</label>
-        <select v-model="form.difficulty" class="input-field">
-          <option value="auto">{{ t("upload.difficulty.auto") }}</option>
-          <option value="beginner">{{ t("upload.difficulty.beginner") }}</option>
-          <option value="intermediate">{{ t("upload.difficulty.intermediate") }}</option>
-          <option value="advanced">{{ t("upload.difficulty.advanced") }}</option>
-        </select>
-      </div>
-
       <!-- TEXT MODE -->
       <div v-if="mode === 'text'">
         <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("upload.text.label") }}</label>
@@ -228,7 +218,7 @@ const modes = [
   { id: "file", labelKey: "upload.modes.file", icon: ArrowUpTrayIcon },
 ];
 
-const form = reactive({ video_title: "", subject: "", difficulty: "auto", transcript: "", youtubeUrl: "" });
+const form = reactive({ video_title: "", subject: "", transcript: "", youtubeUrl: "" });
 
 const pct = computed(() => Math.min(100, (form.transcript.length / 400000) * 100));
 const tooLong = computed(() => form.transcript.length > 400000);
@@ -253,7 +243,6 @@ async function submit() {
       queued = await api.generate({
         video_title: form.video_title,
         subject: form.subject,
-        difficulty: form.difficulty,
         transcript: form.transcript,
       });
     } else if (mode.value === "youtube") {
@@ -261,14 +250,12 @@ async function submit() {
         url: form.youtubeUrl,
         video_title: form.video_title || undefined,
         subject: form.subject,
-        difficulty: form.difficulty,
       });
     } else {
       const fd = new FormData();
       for (const f of selectedFiles.value) fd.append("files", f.file);
       if (form.video_title) fd.append("video_title", form.video_title);
       if (form.subject) fd.append("subject", form.subject);
-      fd.append("difficulty", form.difficulty);
       uploadProgress.value = 0;
       queued = await api.generateFromFiles(fd, (evt) => {
         if (evt.total) uploadProgress.value = Math.round((evt.loaded / evt.total) * 100);

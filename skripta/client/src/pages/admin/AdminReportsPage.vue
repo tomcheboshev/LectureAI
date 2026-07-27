@@ -15,7 +15,7 @@
           @click="download(r.key)"
         >
           <ArrowDownTrayIcon class="w-4 h-4" />
-          {{ downloading === r.key ? t("admin.support.updated") : t("admin.reports.download") }}
+          {{ downloading === r.key ? t("admin.reports.downloading") : t("admin.reports.download") }}
         </button>
       </div>
     </div>

@@ -39,7 +39,8 @@
 
         <div class="relative" ref="profileMenuRef">
           <button class="flex items-center gap-2 rounded-lg pl-1 pr-2.5 py-1 hover:bg-slate-100 dark:hover:bg-white/5 transition" @click="menuOpen = !menuOpen">
-            <span class="flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary text-white text-xs font-bold shrink-0">
+            <img v-if="auth.user?.pictureUrl" :src="auth.user.pictureUrl" alt="" class="w-8 h-8 rounded-full object-cover shrink-0" />
+            <span v-else class="flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary text-white text-xs font-bold shrink-0">
               {{ initials }}
             </span>
             <span class="hidden md:flex flex-col items-start leading-tight max-w-[140px] min-w-0">

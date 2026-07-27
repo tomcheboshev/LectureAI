@@ -115,7 +115,7 @@ function toggle(msg) {
 async function saveStatus(id) {
   try {
     await adminApi.updateContactMessage(id, { status: editStatus.value });
-    toast.success(t("admin.support.updated"));
+    toast.success(t("admin.contact.updated"));
     await reload();
   } catch (err) {
     reportApiError(err);

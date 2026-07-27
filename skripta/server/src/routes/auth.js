@@ -26,9 +26,13 @@ import { issueCsrfCookie, requireCsrf } from "../middleware/csrf.js";
 import { logError } from "../utils/logger.js";
 import { COOKIES_SECURE } from "../utils/cookieSecurity.js";
 
+// 10MB, not the study-package upload's plan-tiered limits — a flat cap
+// unrelated to subscription plan, generous enough for an unedited phone
+// camera photo (which routinely runs 3-8MB) since every upload is resized
+// server-side to a 256x256 webp anyway (see services/auth/avatars.js).
 const avatarUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith("image/")),
 });
 

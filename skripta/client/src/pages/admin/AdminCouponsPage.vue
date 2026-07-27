@@ -28,7 +28,7 @@
         </div>
       </div>
       <button :disabled="creating" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-40 transition" @click="create">
-        {{ creating ? t("admin.support.updated") : t("admin.coupons.create") }}
+        {{ creating ? t("admin.coupons.creating") : t("admin.coupons.create") }}
       </button>
     </div>
 

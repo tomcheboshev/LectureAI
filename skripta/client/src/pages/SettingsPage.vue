@@ -215,28 +215,6 @@
       </div>
     </section>
 
-    <!-- Language -->
-    <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
-      <h2 class="font-display font-bold mb-1">{{ t("settings.language") }}</h2>
-      <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("settings.languageDescription") }}</p>
-      <div class="flex gap-2">
-        <button
-          class="flex-1 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="lang === 'en' ? 'border-primary bg-primary/5 text-primary dark:text-indigo-300' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
-          @click="locale.set('en')"
-        >
-          English
-        </button>
-        <button
-          class="flex-1 rounded-xl border-2 py-3 text-sm font-medium transition"
-          :class="lang === 'mk' ? 'border-primary bg-primary/5 text-primary dark:text-indigo-300' : 'border-slate-200 dark:border-border-dark text-slate-600 dark:text-slate-300 hover:border-slate-300'"
-          @click="locale.set('mk')"
-        >
-          Македонски
-        </button>
-      </div>
-    </section>
-
     <!-- Danger zone -->
     <section class="rounded-2xl border-2 border-danger/30 bg-danger/5 p-5">
       <h2 class="font-display font-bold text-danger mb-1">{{ t("settings.dangerZone") }}</h2>
@@ -270,7 +248,6 @@ import { SparklesIcon, TrashIcon, ArrowPathIcon } from "@heroicons/vue/24/outlin
 import { useAuthStore } from "../stores/auth.js";
 import { useBillingStore } from "../stores/billing.js";
 import { useUpgradeStore } from "../stores/upgrade.js";
-import { useLocaleStore } from "../stores/locale.js";
 import { useToastStore } from "../stores/toast.js";
 import { useI18n } from "../composables/useI18n.js";
 import { reportApiError } from "../composables/useApiError.js";
@@ -281,7 +258,6 @@ import Modal from "../components/ui/Modal.vue";
 const auth = useAuthStore();
 const billing = useBillingStore();
 const upgrade = useUpgradeStore();
-const locale = useLocaleStore();
 const toast = useToastStore();
 const router = useRouter();
 const { t, lang } = useI18n();

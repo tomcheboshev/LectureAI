@@ -1,14 +1,12 @@
 import { computed } from "vue";
-import { useLocaleStore } from "../stores/locale.js";
 import en from "../locales/en.js";
-import mk from "../locales/mk.js";
 
-// Scope: this translates app chrome (navigation, pages, dialogs, forms,
-// toasts, validation messages) — not AI-generated study content, which the
-// backend always produces in English regardless of UI language (translating
-// a whole generated study package is a separate, much larger feature).
-const DICTIONARIES = { en, mk };
-
+// English-only, deliberately: LectureAI shipped with an English/Macedonian
+// switcher (stores/locale.js + a Settings toggle), removed in favor of a
+// single always-English UI. `lang` is kept as a computed (not a plain
+// string) so every existing `lang.value` call site — mostly
+// `toLocaleDateString(lang.value, ...)` — keeps working unchanged; this is
+// the one seam a future re-introduction of another language would extend.
 function resolve(dict, key) {
   return key.split(".").reduce((acc, part) => (acc && typeof acc === "object" ? acc[part] : undefined), dict);
 }
@@ -27,14 +25,11 @@ function interpolate(str, params) {
 }
 
 export function useI18n() {
-  const locale = useLocaleStore();
-
   function t(key, params) {
-    let entry = pickPlural(resolve(DICTIONARIES[locale.lang], key), params);
-    if (entry === undefined) entry = pickPlural(resolve(DICTIONARIES.en, key), params);
+    const entry = pickPlural(resolve(en, key), params);
     if (entry === undefined) return key;
     return typeof entry === "string" ? interpolate(entry, params) : entry;
   }
 
-  return { t, lang: computed(() => locale.lang) };
+  return { t, lang: computed(() => "en") };
 }
