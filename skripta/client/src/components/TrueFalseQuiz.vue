@@ -23,7 +23,7 @@ import { useI18n } from "../composables/useI18n.js";
 import EmptyState from "./ui/EmptyState.vue";
 
 const { t } = useI18n();
-const props = defineProps({ questions: { type: Array, required: true } });
+const props = defineProps({ questions: { type: Array, default: () => [] } });
 const answers = ref(props.questions.map(() => null));
 
 function answer(i, val) {

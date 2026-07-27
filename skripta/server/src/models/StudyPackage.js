@@ -36,6 +36,25 @@ const StudyPackageSchema = new Schema(
     progressDetail: String,
     generationError: String,
 
+    // UX_AI_OPTIMIZATION_PLAN.md Section 7 — quiz/flashcards/practice tasks/
+    // true-false/short-answer/glossary are no longer generated at upload
+    // time. `status` becomes "completed" as soon as the TEACHING half
+    // (summary/core_concepts/study_notes) is ready — the user can start
+    // reading immediately — while this field tracks the separate,
+    // on-demand generation of the assessment half, triggered the first
+    // time the user opens one of those tabs (POST /:id/generate-assessment).
+    // "completed" is the default so every package created before this field
+    // existed, and any current-path package that still generates both
+    // halves at once (the chunked path, see chunkedGeneration.js's own
+    // note), is correctly treated as already having its assessment content
+    // rather than incorrectly prompting for generation that already ran.
+    assessmentStatus: {
+      type: String,
+      enum: ["completed", "pending", "generating", "failed"],
+      default: "completed",
+    },
+    assessmentError: String,
+
     metadata: {
       video_title: { type: String, default: "Generating…", index: true },
       subject: { type: String, index: true },

@@ -17,7 +17,6 @@ import {
   buildSummaryChunkSystemPrompt,
   buildSummaryChunkUserMessage,
   buildTeachingSynthesisSystemPrompt,
-  buildAssessmentSynthesisSystemPrompt,
   buildSynthesisUserMessage,
   buildDistilledSummaryText,
 } from "../../prompt/index.js";
@@ -150,39 +149,16 @@ async function generateSynthesisHalf(half, systemPrompt, { video_title, subject,
   throw lastErr;
 }
 
-// SPEED: fires the TEACHING half (core_concepts/study_notes/chatbot_context)
-// and ASSESSMENT half (quiz/flashcards/practice/etc.) as two INDEPENDENT
-// calls instead of one call producing everything serially — wall-clock time
-// is roughly the slower of the two instead of the sum of both. Both halves
-// work from the same compact distilled summary, so neither needs the raw
-// per-source text or images.
-//
-// Promise.allSettled (not Promise.all): if one half fails after every
-// retry, the other half's real content is still kept rather than thrown
-// away — the missing half's sections simply come back empty, which
-// packageValidator flags and recoveryManager then repairs one section at a
-// time, the same soft-recovery path used for every other failure mode in
-// this pipeline. Only if BOTH halves fail does this call fail outright.
-async function generateSynthesisWithRetry(args, ctx) {
-  const [teachingResult, assessmentResult] = await Promise.allSettled([
-    generateSynthesisHalf("teaching", buildTeachingSynthesisSystemPrompt(), args, ctx),
-    generateSynthesisHalf("assessment", buildAssessmentSynthesisSystemPrompt(), args, ctx),
-  ]);
-
-  if (teachingResult.status === "rejected" && assessmentResult.status === "rejected") {
-    throw teachingResult.reason;
-  }
-  if (teachingResult.status === "rejected") {
-    console.warn(`[synthesis] teaching half failed after every attempt (assessment succeeded) — continuing with assessment only: ${teachingResult.reason.message}`);
-  }
-  if (assessmentResult.status === "rejected") {
-    console.warn(`[synthesis] assessment half failed after every attempt (teaching succeeded) — continuing with teaching only: ${assessmentResult.reason.message}`);
-  }
-
-  return {
-    ...(teachingResult.status === "fulfilled" ? teachingResult.value : {}),
-    ...(assessmentResult.status === "fulfilled" ? assessmentResult.value : {}),
-  };
+// UX_AI_OPTIMIZATION_PLAN.md Section 7: the synthesis step used to fire
+// TEACHING (core_concepts/study_notes/chatbot_context) and ASSESSMENT
+// (quiz/flashcards/practice/etc.) as two parallel calls. Only TEACHING
+// runs here now — ASSESSMENT is generated separately, on demand, the
+// first time the user opens a tab that needs it (see fullGeneration.js's
+// generateAssessmentForPackage, which this package's summary feeds into
+// exactly the same way regardless of whether that summary came from this
+// chunked path or the single-call path).
+async function generateTeachingSynthesis(args, ctx) {
+  return generateSynthesisHalf("teaching", buildTeachingSynthesisSystemPrompt(), args, ctx);
 }
 
 /**
@@ -291,24 +267,20 @@ export async function generateStudyPackageChunked({ sources, video_title, subjec
 
   let synthesis;
   try {
-    synthesis = await generateSynthesisWithRetry({ video_title, subject, difficulty, distilledSummary, counts }, ctx);
+    synthesis = await generateTeachingSynthesis({ video_title, subject, difficulty, distilledSummary, counts }, ctx);
   } catch (err) {
     // The per-source/per-chunk summary work above already succeeded and
     // represents real, potentially expensive AI calls — losing that
     // silently on top of a synthesis failure would compound one failure
-    // into a bigger one. This can't be saved as a usable package on its
-    // own (quiz/flashcards/etc. genuinely don't exist yet, and the schema
-    // requires them), but the error at minimum says so honestly instead of
+    // into a bigger one. The error at minimum says so honestly instead of
     // reporting a bare "generation failed" that erases the fact that
     // ${allChapters.length} chapters of real content were produced.
     console.error(
-      `[chunked-generation] Synthesis failed after generating ${allChapters.length} summary chapter(s) across ${succeeded.length}/${results.length} work item(s):`,
+      `[chunked-generation] Teaching synthesis failed after generating ${allChapters.length} summary chapter(s) across ${succeeded.length}/${results.length} work item(s):`,
       err.message
     );
     throw Object.assign(
-      new Error(
-        `Generated detailed notes for ${allChapters.length} section(s), but could not complete the quiz/flashcards/study guide: ${err.message}. Please try again.`
-      ),
+      new Error(`Generated detailed notes for ${allChapters.length} section(s), but could not complete the study guide: ${err.message}. Please try again.`),
       { userFacing: true }
     );
   }
@@ -317,7 +289,11 @@ export async function generateStudyPackageChunked({ sources, video_title, subjec
   if (!rawPkg.metadata) rawPkg.metadata = {};
   if (!isNonEmptyString(rawPkg.metadata.video_title)) rawPkg.metadata.video_title = video_title || "Untitled Lecture";
 
-  const { pkg, sections } = validateSections(rawPkg, counts, images);
+  // scope: "teaching" — quiz/flashcards/practice_tasks/etc. are
+  // deliberately absent here (Section 7, see fullGeneration.js's header
+  // comment); generateAssessmentForPackage fills them in later, on demand,
+  // working from `pkg.summary` regardless of which path produced it.
+  const { pkg, sections } = validateSections(rawPkg, counts, images, { scope: "teaching" });
   const isMultiSource = sources.length > 1;
   // Matches routes/packages.js's own combinedText/raw_transcript format
   // exactly ("=== SOURCE N: filename ===" markers) — buildRegenerateSystemPrompt's

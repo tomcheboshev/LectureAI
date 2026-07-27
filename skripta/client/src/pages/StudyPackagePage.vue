@@ -127,7 +127,7 @@
           :key="tabItem.id"
           class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap transition"
           :class="tab === tabItem.id ? 'bg-primary/10 text-primary' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'"
-          @click="tab = tabItem.id"
+          @click="selectTab(tabItem.id)"
         >
           <component :is="tabItem.icon" class="w-4.5 h-4.5 shrink-0" />
           {{ t(tabItem.labelKey) }}
@@ -348,8 +348,28 @@
             </dl>
           </div>
 
+          <!-- ASSESSMENT PENDING/GENERATING/FAILED — shown instead of any of the
+               5 panes below until the deferred quiz/flashcards/practice/
+               true-false/short-answer half has actually been generated (see
+               selectTab()) — UX_AI_OPTIMIZATION_PLAN.md Section 7. -->
+          <div v-if="isAssessmentTab(tab) && pkg.assessmentStatus !== 'completed'" class="max-w-xl mx-auto text-center py-16">
+            <template v-if="pkg.assessmentStatus === 'failed'">
+              <ExclamationTriangleIcon class="w-10 h-10 text-danger mx-auto mb-4" />
+              <p class="font-display font-bold text-lg text-slate-900 dark:text-white mb-1.5">{{ t("studyPackage.assessment.failedTitle") }}</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">{{ pkg.assessmentError || t("studyPackage.assessment.failedBody") }}</p>
+              <button class="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover transition" @click="triggerAssessmentGeneration()">
+                {{ t("common.retry") }}
+              </button>
+            </template>
+            <template v-else>
+              <ArrowPathIcon class="w-10 h-10 text-primary mx-auto mb-4 animate-spin" />
+              <p class="font-display font-bold text-lg text-slate-900 dark:text-white mb-1.5">{{ t("studyPackage.assessment.generatingTitle") }}</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400">{{ t("studyPackage.assessment.generatingBody") }}</p>
+            </template>
+          </div>
+
           <!-- QUIZ -->
-          <div v-show="tab === 'quiz'" class="max-w-xl mx-auto">
+          <div v-show="tab === 'quiz' && pkg.assessmentStatus === 'completed'" class="max-w-xl mx-auto">
             <div class="flex justify-end mb-3">
               <RegenerateButton :package-id="pkg._id" section="quiz" @regenerated="(d) => { pkg.quiz = d.quiz; quizKey++; }" />
             </div>
@@ -357,7 +377,7 @@
           </div>
 
           <!-- FLASHCARDS -->
-          <div v-show="tab === 'flashcards'" class="max-w-xl mx-auto">
+          <div v-show="tab === 'flashcards' && pkg.assessmentStatus === 'completed'" class="max-w-xl mx-auto">
             <div class="flex justify-end mb-3">
               <RegenerateButton :package-id="pkg._id" section="flashcards" @regenerated="(d) => { pkg.flashcards = d.flashcards; flashcardsKey++; }" />
             </div>
@@ -365,7 +385,7 @@
           </div>
 
           <!-- PRACTICE TASKS -->
-          <div v-show="tab === 'practice'" class="flex flex-col gap-3">
+          <div v-show="tab === 'practice' && pkg.assessmentStatus === 'completed'" class="flex flex-col gap-3">
             <div class="flex justify-end">
               <RegenerateButton :package-id="pkg._id" section="practice_tasks" @regenerated="(d) => (pkg.practice_tasks = d.practice_tasks)" />
             </div>
@@ -390,7 +410,7 @@
           </div>
 
           <!-- TRUE/FALSE -->
-          <div v-show="tab === 'truefalse'">
+          <div v-show="tab === 'truefalse' && pkg.assessmentStatus === 'completed'">
             <div class="flex justify-end mb-3">
               <RegenerateButton :package-id="pkg._id" section="true_false_questions" @regenerated="(d) => { pkg.true_false_questions = d.true_false_questions; trueFalseKey++; }" />
             </div>
@@ -398,7 +418,7 @@
           </div>
 
           <!-- SHORT ANSWER -->
-          <div v-show="tab === 'shortanswer'" class="flex flex-col gap-3">
+          <div v-show="tab === 'shortanswer' && pkg.assessmentStatus === 'completed'" class="flex flex-col gap-3">
             <div class="flex justify-end">
               <RegenerateButton :package-id="pkg._id" section="short_answer_questions" @regenerated="(d) => (pkg.short_answer_questions = d.short_answer_questions)" />
             </div>
@@ -552,6 +572,15 @@ const quizKey = ref(0);
 const flashcardsKey = ref(0);
 const trueFalseKey = ref(0);
 
+// Quiz/flashcards/practice/true-false/short-answer generation is deferred
+// until the user actually opens one of these tabs (UX_AI_OPTIMIZATION_PLAN.md
+// Section 7) — avoids paying for the assessment half on packages the user
+// never looks past the summary of.
+const ASSESSMENT_TAB_IDS = ["quiz", "flashcards", "practice", "truefalse", "shortanswer"];
+function isAssessmentTab(id) {
+  return ASSESSMENT_TAB_IDS.includes(id);
+}
+
 const tabs = [
   { id: "summary", labelKey: "studyPackage.tabs.summary", icon: BookOpenIcon },
   { id: "concepts", labelKey: "studyPackage.tabs.concepts", icon: AcademicCapIcon },
@@ -683,14 +712,41 @@ function stopPolling() {
   clearTimeout(pollTimer);
   pollTimer = null;
 }
+// True while either half of the package is still being produced — the main
+// teaching generation (status) or the deferred, on-demand assessment half
+// (assessmentStatus, see ASSESSMENT_TAB_IDS above) — so polling keeps going
+// for whichever one is actually in flight.
+function isGenerating(p) {
+  return (
+    p.status === "queued" || p.status === "extracting" || p.status === "generating" || p.status === "saving" ||
+    p.assessmentStatus === "generating"
+  );
+}
 async function pollStatus() {
   try {
     const fresh = await api.getPackage(props.id);
     if (unmounted) return;
     if (pollFailureCount >= POLL_BACKOFF_THRESHOLD) toast.success(t("studyPackage.progress.reconnected"));
     pollFailureCount = 0;
+    // QuizPlayer derives its current question straight from the `quiz` prop
+    // (reactive, no snapshot), so it just works once data arrives. But
+    // FlashcardDeck/TrueFalseQuiz each snapshot their array prop into a ref
+    // once at setup (`order = ref(props.flashcards.map(...))`, `answers =
+    // ref(props.questions.map(...))`) for their own internal state (card
+    // order, per-question answers) — since these panes stay mounted the
+    // whole time (v-show, never v-if), that snapshot is taken while the
+    // prop is still empty (assessment not generated yet) and never updates
+    // when the real data lands. Bumping the :key forces a clean remount,
+    // the same trick RegenerateButton already uses after a manual
+    // regenerate — this just fires it on the pending -> completed
+    // transition too.
+    if (fresh.assessmentStatus === "completed" && pkg.value?.assessmentStatus !== "completed") {
+      quizKey.value++;
+      flashcardsKey.value++;
+      trueFalseKey.value++;
+    }
     pkg.value = fresh;
-    if (fresh.status === "queued" || fresh.status === "extracting" || fresh.status === "generating" || fresh.status === "saving") {
+    if (isGenerating(fresh)) {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
@@ -709,7 +765,7 @@ onMounted(async () => {
     const fresh = await api.getPackage(props.id);
     if (unmounted) return;
     pkg.value = fresh;
-    if (pkg.value.status && pkg.value.status !== "completed" && pkg.value.status !== "failed") {
+    if (isGenerating(pkg.value)) {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
@@ -758,7 +814,7 @@ async function retry() {
     const fresh = await api.getPackage(props.id);
     if (unmounted) return;
     pkg.value = fresh;
-    if (pkg.value.status && pkg.value.status !== "completed" && pkg.value.status !== "failed") {
+    if (isGenerating(pkg.value)) {
       pollTimer = setTimeout(pollStatus, 1800);
     }
   } catch (e) {
@@ -766,6 +822,37 @@ async function retry() {
   } finally {
     if (!unmounted) retrying.value = false;
   }
+}
+
+// Switching to an assessment tab for the first time kicks off its
+// generation on demand (202 + poll, same async pattern as the initial
+// package generation) instead of eagerly generating quiz/flashcards/etc. up
+// front for every package regardless of whether the user ever looks at them.
+async function selectTab(id) {
+  tab.value = id;
+  if (!isAssessmentTab(id) || !pkg.value) return;
+  if (pkg.value.assessmentStatus !== "pending" && pkg.value.assessmentStatus !== "failed") return;
+  try {
+    pkg.value.assessmentStatus = "generating";
+    await api.generateAssessment(props.id);
+    if (unmounted) return;
+    // pollStatus() only clears pollTimer via stopPolling() when it's
+    // explicitly cancelled — when it stops rescheduling itself because
+    // isGenerating() went false (e.g. after a failure), pollTimer is left
+    // holding a stale, already-fired id. Unconditionally restarting here
+    // (same as retry() does) avoids a `pollTimer` truthiness check wrongly
+    // concluding a poll loop is still running when it isn't.
+    stopPolling();
+    pollFailureCount = 0;
+    pollTimer = setTimeout(pollStatus, 1800);
+  } catch (e) {
+    if (unmounted) return;
+    pkg.value.assessmentStatus = "failed";
+    pkg.value.assessmentError = e.message;
+  }
+}
+function triggerAssessmentGeneration() {
+  selectTab(tab.value);
 }
 
 async function remove() {

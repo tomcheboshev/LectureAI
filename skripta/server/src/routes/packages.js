@@ -7,7 +7,8 @@ import { respondError } from "../utils/httpError.js";
 import { PLAN_LIMITS, planLimits, upgradeError } from "../services/subscription.js";
 import { enqueue } from "../services/jobQueue.js";
 import {
-  generateStudyPackage,
+  generateTeachingOnly,
+  generateAssessmentForPackage,
   generateStudyPackageChunked,
   extractImageText,
   regenerateSectionCore,
@@ -281,11 +282,11 @@ async function runTranscriptGeneration(id, ownerId, { video_title, subject, diff
     logStage(id, `Cleaning: transcript is ${cleanedTranscript.length} chars, ready to generate`);
     await StudyPackage.updateOne({ _id: id }, { status: "generating", progress: 35 });
     logStage(id, "Updating status: generating");
-    const pkg = await generateStudyPackage({ video_title, subject, difficulty, transcript: cleanedTranscript }, { ownerId, packageId: id });
+    const pkg = await generateTeachingOnly({ video_title, subject, difficulty, transcript: cleanedTranscript }, { ownerId, packageId: id });
     logStage(id, "Saving to MongoDB...");
     await StudyPackage.updateOne(
       { _id: id },
-      { ...pkg, raw_transcript: cleanedTranscript, status: "completed", progress: 100, $unset: { generationError: "" } }
+      { ...pkg, raw_transcript: cleanedTranscript, status: "completed", assessmentStatus: "pending", progress: 100, $unset: { generationError: "" } }
     );
     recordActivity(ownerId, "packagesGenerated");
     logStage(id, "Completed.");
@@ -329,14 +330,14 @@ async function runYoutubeGeneration(id, ownerId, { url, subject, difficulty, vid
     );
     logStage(id, "Updating status: generating");
 
-    const pkg = await generateStudyPackage(
+    const pkg = await generateTeachingOnly(
       { video_title: resolvedTitle, subject, difficulty, transcript: cleanedText },
       { ownerId, packageId: id }
     );
     logStage(id, "Saving to MongoDB...");
     await StudyPackage.updateOne(
       { _id: id },
-      { ...pkg, raw_transcript: cleanedText, status: "completed", progress: 100, $unset: { generationError: "" } }
+      { ...pkg, raw_transcript: cleanedText, status: "completed", assessmentStatus: "pending", progress: 100, $unset: { generationError: "" } }
     );
     recordActivity(ownerId, "packagesGenerated");
     logStage(id, "Completed.");
@@ -429,7 +430,7 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
 
   let pkg;
   if (!useChunked) {
-    pkg = await generateStudyPackage(
+    pkg = await generateTeachingOnly(
       { video_title: resolvedTitle, subject, difficulty, transcript: extracted[0].extracted_text },
       { ownerId, packageId: id },
       imageManifest
@@ -462,7 +463,7 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
   logStage(id, "Saving to MongoDB...");
   await StudyPackage.updateOne(
     { _id: id },
-    { ...pkg, raw_transcript: combinedText, status: "completed", progress: 100, $unset: { generationError: "", progressDetail: "" } }
+    { ...pkg, raw_transcript: combinedText, status: "completed", assessmentStatus: "pending", progress: 100, $unset: { generationError: "", progressDetail: "" } }
   );
   recordActivity(ownerId, "packagesGenerated");
   logStage(id, "Completed.");
@@ -537,6 +538,46 @@ async function runFilesRetry(id, ownerId, { sources, video_title, subject }) {
   } catch (err) {
     console.error("Background file-retry generation failed:", err);
     await markFailed(id, err, "Could not process these files.");
+  }
+}
+
+// UX_AI_OPTIMIZATION_PLAN.md Section 7 — the deferred assessment half,
+// triggered by POST /:id/generate-assessment the first time the user opens
+// a tab that needs it, not at upload time. Only touches the specific
+// assessment-owned fields on save (never `{...pkg}` wholesale) so a
+// concurrent edit to teaching-owned fields (e.g. a chapter rename) can
+// never be clobbered by this job, which only ever reasons about the
+// assessment half.
+const ASSESSMENT_RESULT_FIELDS = [
+  "quiz",
+  "flashcards",
+  "practice_tasks",
+  "true_false_questions",
+  "short_answer_questions",
+  "glossary",
+  "learning_objectives",
+  "prerequisites",
+  "recommended_next_steps",
+];
+
+async function runAssessmentGeneration(id, ownerId) {
+  try {
+    const doc = await StudyPackage.findById(id).select("+raw_transcript");
+    if (!doc) return; // deleted mid-flight — nothing to do
+    const result = await generateAssessmentForPackage(
+      { summary: doc.summary, video_title: doc.metadata?.video_title, subject: doc.metadata?.subject, transcript: doc.raw_transcript },
+      { ownerId, packageId: id }
+    );
+    const update = { assessmentStatus: "completed", $unset: { assessmentError: "" } };
+    for (const field of ASSESSMENT_RESULT_FIELDS) update[field] = result[field];
+    await StudyPackage.updateOne({ _id: id }, update);
+    recordActivity(ownerId, "packagesGenerated");
+  } catch (err) {
+    console.error("Background assessment generation failed:", err);
+    await StudyPackage.updateOne(
+      { _id: id },
+      { assessmentStatus: "failed", assessmentError: err.userFacing ? err.message : "Could not generate the quiz/flashcards/practice tasks. Please try again." }
+    );
   }
 }
 
@@ -913,6 +954,44 @@ router.post("/:id/regenerate", async (req, res) => {
   } catch (err) {
     console.error("Regeneration failed:", err);
     respondError(res, err, "Regeneration failed. Check the server logs and try again.");
+  }
+});
+
+// POST /api/packages/:id/generate-assessment — triggers the deferred
+// quiz/flashcards/practice-tasks/etc. half (UX_AI_OPTIMIZATION_PLAN.md
+// Section 7), the first time the user opens a tab that needs it. Async
+// (202 + poll GET /:id for assessmentStatus), same pattern as the main
+// generation routes above — this is a full generation call in its own
+// right (comparable cost/time to the original combined call), not a quick
+// single-section regenerate.
+router.post("/:id/generate-assessment", async (req, res) => {
+  try {
+    const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId, deletedAt: null });
+    if (!doc) return res.status(404).json({ error: "Study package not found." });
+    if (doc.status !== "completed") {
+      return res.status(409).json({ error: "This study package is still generating." });
+    }
+    if (doc.assessmentStatus === "generating") {
+      return res.status(202).json({ assessmentStatus: "generating" }); // already in flight — not an error, just idempotent
+    }
+    if (doc.assessmentStatus === "completed") {
+      return res.status(409).json({ error: "The quiz/flashcards/practice tasks have already been generated for this package." });
+    }
+    if (!doc.summary?.length) {
+      return res.status(400).json({ error: "This package has no summary content to generate the assessment from yet." });
+    }
+
+    doc.assessmentStatus = "generating";
+    await doc.save();
+
+    enqueue(() => runAssessmentGeneration(doc._id, req.userId), {
+      priority: planLimits(req.user.plan).priority,
+      meta: { ownerId: req.userId, packageId: doc._id, label: "assessment" },
+    });
+    res.status(202).json({ assessmentStatus: "generating" });
+  } catch (err) {
+    console.error("Triggering assessment generation failed:", err);
+    respondError(res, err, "Could not start generating the quiz/flashcards/practice tasks.");
   }
 });
 

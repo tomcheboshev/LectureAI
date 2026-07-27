@@ -43,6 +43,13 @@ const ITEM_REPAIR_CONFIG = {
 // result here is a real content gap worth one recovery attempt.
 const REQUIRED_NONEMPTY_SECTIONS = ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "core_concepts"];
 
+// Which of the array sections checked below belong to which generation
+// half — used by the `scope` option (see validateSections) so a
+// teaching-only or assessment-only response doesn't get the OTHER half's
+// missing fields flagged as a validation failure, deliberately deferred
+// content, matching UX_AI_OPTIMIZATION_PLAN.md Section 7.
+const ASSESSMENT_FIELDS = ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "glossary"];
+
 function repairArraySection(pkg, field) {
   const { items, warnings } = repairItems(pkg[field], ITEM_REPAIR_CONFIG[field]);
   pkg[field] = items;
@@ -81,14 +88,21 @@ function validateStudyNotes(pkg, report, warnings) {
 // safe empty value rather than being flagged for recovery: none of them are
 // as user-blocking as a missing quiz/summary, and there's no
 // REGENERATABLE_SECTIONS entry for most of them anyway.
-function defaultAuxiliaryFields(pkg) {
+//
+// Split by which half's JSON structure actually owns each field (see
+// prompt/schema.js's TEACHING_JSON_STRUCTURE_FULL vs ASSESSMENT_JSON_STRUCTURE
+// — `learning_path` i.e. learning_objectives/prerequisites/
+// recommended_next_steps is deceptively part of ASSESSMENT, not teaching)
+// so a scoped validateSections() call (see below) only defaults the fields
+// that call actually owns — defaulting the OTHER half's fields here would
+// silently overwrite already-good saved content when only one half's
+// result gets merged back into an existing document, which is exactly the
+// deferred-generation scenario this scoping exists for.
+function defaultTeachingAuxiliaryFields(pkg) {
   if (!pkg.study_scaffolding || typeof pkg.study_scaffolding !== "object") {
     pkg.study_scaffolding = { mental_model_anchor: "", cognitive_roadmap: [], retention_strategy: "" };
   }
   if (!Array.isArray(pkg.edge_cases_and_limits)) pkg.edge_cases_and_limits = [];
-  if (!Array.isArray(pkg.learning_objectives)) pkg.learning_objectives = [];
-  if (!Array.isArray(pkg.prerequisites)) pkg.prerequisites = [];
-  if (!Array.isArray(pkg.recommended_next_steps)) pkg.recommended_next_steps = [];
   if (!Array.isArray(pkg.transcription_corrections)) pkg.transcription_corrections = [];
 
   if (!pkg.chatbot_context || typeof pkg.chatbot_context !== "object") pkg.chatbot_context = {};
@@ -98,13 +112,39 @@ function defaultAuxiliaryFields(pkg) {
   if (!isNonEmptyString(pkg.chatbot_context.lecture_overview)) pkg.chatbot_context.lecture_overview = pkg.full_lecture_summary || "";
 }
 
+function defaultAssessmentAuxiliaryFields(pkg) {
+  if (!Array.isArray(pkg.learning_objectives)) pkg.learning_objectives = [];
+  if (!Array.isArray(pkg.prerequisites)) pkg.prerequisites = [];
+  if (!Array.isArray(pkg.recommended_next_steps)) pkg.recommended_next_steps = [];
+}
+
 /**
  * Soft-validates and locally repairs a freshly generated package.
  * Never throws for a bad section — only if `pkg` itself isn't a usable
  * object at all. Returns { pkg, sections, warnings }, where `sections` maps
- * every checked section name to `{ ok: true }` or `{ ok: false, reason }`.
+ * every CHECKED section name to `{ ok: true }` or `{ ok: false, reason }` —
+ * a section outside the current `scope` (see below) is omitted from
+ * `sections` entirely, not marked ok, so recoverInvalidSections never tries
+ * to "recover" content this call was never asked to produce.
+ *
+ * `scope` (UX_AI_OPTIMIZATION_PLAN.md Section 7 — deferred assessment
+ * generation):
+ *  - "full" (default): both halves present — the original, unchanged
+ *    behavior, used by chunkedGeneration.js and anything regenerating
+ *    everything at once.
+ *  - "teaching": only summary/study_notes/core_concepts/etc. are present;
+ *    quiz/flashcards/practice_tasks/true_false/short_answer/glossary are
+ *    deliberately absent (not yet generated), not a validation failure.
+ *  - "assessment": the inverse — only quiz/flashcards/etc. are present;
+ *    summary/study_notes/core_concepts are untouched on purpose (already
+ *    saved from an earlier teaching-only call this response doesn't
+ *    repeat). Critically, this must NOT default the teaching-owned
+ *    auxiliary fields (chatbot_context, study_scaffolding, ...) — doing so
+ *    would hand the caller empty values for fields that already have real,
+ *    saved content, which is exactly what would get silently clobbered if
+ *    that caller merges the whole `pkg` back into an existing document.
  */
-export function validateSections(pkg, counts, images = []) {
+export function validateSections(pkg, counts, images = [], { scope = "full" } = {}) {
   if (!pkg || typeof pkg !== "object") {
     throw new Error("The AI did not return a usable study package object.");
   }
@@ -115,10 +155,16 @@ export function validateSections(pkg, counts, images = []) {
 
   if (!pkg.metadata || typeof pkg.metadata !== "object") pkg.metadata = {};
 
-  validateSummary(pkg, validIds, report, warnings);
-  validateStudyNotes(pkg, report, warnings);
+  if (scope !== "assessment") {
+    validateSummary(pkg, validIds, report, warnings);
+    validateStudyNotes(pkg, report, warnings);
+  }
 
   for (const field of ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "core_concepts", "glossary"]) {
+    const isAssessmentField = ASSESSMENT_FIELDS.includes(field);
+    if (scope === "teaching" && isAssessmentField) continue;
+    if (scope === "assessment" && !isAssessmentField) continue;
+
     warnings.push(...repairArraySection(pkg, field));
     if (!REQUIRED_NONEMPTY_SECTIONS.includes(field)) {
       report[field] = { ok: true }; // glossary: "up to N terms" — legitimately allowed to be empty
@@ -135,7 +181,8 @@ export function validateSections(pkg, counts, images = []) {
     }
   }
 
-  defaultAuxiliaryFields(pkg);
+  if (scope !== "assessment") defaultTeachingAuxiliaryFields(pkg);
+  if (scope !== "teaching") defaultAssessmentAuxiliaryFields(pkg);
 
   if (warnings.length) console.warn("[package-validator] warnings:", warnings);
 

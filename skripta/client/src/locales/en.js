@@ -24,6 +24,7 @@ export default {
     copy: "Copy",
     cannotBeUndone: "This cannot be undone.",
     upgradeToPro: "Upgrade to Pro",
+    retry: "Retry",
   },
   errors: {
     generic: "Something went wrong.",
@@ -723,6 +724,12 @@ export default {
     emptySection: {
       title: "Nothing here yet",
       description: "This section doesn't have any content. Try regenerating it.",
+    },
+    assessment: {
+      generatingTitle: "Building this section…",
+      generatingBody: "Generating your quiz, flashcards, and practice questions from the summary. This usually takes a few seconds.",
+      failedTitle: "Couldn't generate this section",
+      failedBody: "Something went wrong while generating the quiz, flashcards, and practice questions.",
     },
     tabs: {
       summary: "Summary",
