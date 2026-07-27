@@ -337,19 +337,6 @@ function moveFile(index, dir) {
 </script>
 
 <style scoped>
-.input-field {
-  width: 100%;
-  border-radius: 0.65rem;
-  border: 1.5px solid rgb(226 232 240);
-  background: white;
-  color: inherit;
-  padding: 0.6rem 0.75rem;
-  font-size: 0.9375rem;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-}
-.input-field:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent); }
-:global(html.dark .input-field) { background: var(--color-surface-dark); border-color: var(--color-border-dark); }
 .icon-btn {
   display: inline-flex;
   align-items: center;

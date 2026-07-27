@@ -5,9 +5,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Sora", ui-sans-serif, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, sans-serif;
   --font-body: "Inter", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Large-heading type scale — every other size (text-sm..text-4xl) already
+     comes from Tailwind's built-in default scale; these three fill the gap
+     above it for hero/page-h1 treatment, so pages stop hand-picking
+     text-5xl vs text-6xl ad hoc. */
+  --text-display-lg: 2.5rem;
+  --text-display-lg--line-height: 1.1;
+  --text-display-lg--letter-spacing: -0.02em;
+  --text-display-xl: 3.25rem;
+  --text-display-xl--line-height: 1.05;
+  --text-display-xl--letter-spacing: -0.025em;
+  --text-display-2xl: 4rem;
+  --text-display-2xl--line-height: 1.02;
+  --text-display-2xl--letter-spacing: -0.03em;
 
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
@@ -23,6 +37,41 @@
   --color-border-dark: #232838;
   --color-ink: #111827;
   --color-ink-dark: #e7e9f0;
+
+  /* Indigo-tinted neutral ramp — replaces flat Tailwind slate/gray for
+     surfaces that want to feel "chosen" (card backgrounds, muted text,
+     dividers) rather than default-grey. Values are slate hues nudged
+     slightly toward --color-primary's hue so light AND dark surfaces read
+     as part of one deliberate palette instead of a brand color dropped onto
+     stock grey. */
+  --color-neutral-50: #f8f8fc;
+  --color-neutral-100: #f0f1f8;
+  --color-neutral-200: #e2e3f0;
+  --color-neutral-300: #c8cae0;
+  --color-neutral-400: #9698b8;
+  --color-neutral-500: #6d6f92;
+  --color-neutral-600: #52536f;
+  --color-neutral-700: #3d3e55;
+  --color-neutral-800: #26273a;
+  --color-neutral-900: #161724;
+
+  /* Soft, very-low-opacity, slightly indigo-tinted shadows — replaces flat
+     Tailwind default shadow-sm/md/lg everywhere those utilities are already
+     used (no call-site changes needed, same class names). shadow-glow is
+     new: a colored glow for primary CTAs/active states, used deliberately,
+     not on every card. */
+  --shadow-sm: 0 1px 2px 0 color-mix(in srgb, var(--color-neutral-900) 6%, transparent);
+  --shadow-md: 0 4px 12px -2px color-mix(in srgb, var(--color-neutral-900) 10%, transparent), 0 2px 4px -2px color-mix(in srgb, var(--color-neutral-900) 6%, transparent);
+  --shadow-lg: 0 12px 32px -8px color-mix(in srgb, var(--color-neutral-900) 16%, transparent), 0 4px 8px -4px color-mix(in srgb, var(--color-neutral-900) 8%, transparent);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 20%, transparent), 0 8px 24px -4px color-mix(in srgb, var(--color-primary) 35%, transparent);
+
+  /* Two-tier radius scale — rounded-card for every card/input/button,
+     rounded-shell for hero blocks/large feature panels/modals. Existing
+     rounded-lg/xl/2xl usages are left as-is by this task (later tasks
+     migrate each page's own cards as they're touched) so this doesn't
+     silently reflow every page in one uncoordinated change. */
+  --radius-card: 1rem;
+  --radius-shell: 1.5rem;
 }
 
 html {
