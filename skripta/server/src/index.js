@@ -4,6 +4,7 @@ import app from "./app.js";
 import { reconcileStrandedJobs } from "./services/reconcileJobs.js";
 import { purgeExpiredDeletions } from "./services/auth/deletion.js";
 import { purgeDeletedPackages } from "./services/packageDeletion.js";
+import { getProvider, getProviderName } from "./ai/provider/index.js";
 import { logger } from "./utils/logger.js";
 
 // Without these, Node's default behavior for an unhandled promise rejection
@@ -63,8 +64,11 @@ process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 async function start() {
-  if (!process.env.OPENROUTER_API_KEY) {
-    logger.warn("WARNING: OPENROUTER_API_KEY is not set — generation and chat will fail.");
+  // Provider-aware: checks whichever provider AI_PROVIDER actually selects
+  // (gemini by default), not a hardcoded OpenRouter check — otherwise a
+  // correctly-configured Gemini-only deployment would get a false warning.
+  if (!getProvider().isConfigured()) {
+    logger.warn(`WARNING: no API key configured for the active AI provider "${getProviderName()}" — generation and chat will fail.`);
   }
   if (!process.env.STRIPE_SECRET_KEY) {
     logger.warn("WARNING: STRIPE_SECRET_KEY is not set — checkout and billing portal will fail.");

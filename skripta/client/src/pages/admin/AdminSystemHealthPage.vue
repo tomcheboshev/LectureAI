@@ -29,11 +29,29 @@
         <StatsCard :icon="ClockIcon" :value="formatUptime(health.server.uptimeSeconds)" :label="t('admin.health.uptime')" />
       </div>
 
+      <div class="rounded-2xl border border-slate-200 dark:border-border-dark bg-white dark:bg-surface-dark p-6 mb-6">
+        <h2 class="font-display font-bold text-sm text-slate-900 dark:text-white mb-4">{{ t("admin.health.aiProvider") }}</h2>
+        <div class="grid sm:grid-cols-3 gap-4">
+          <div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">{{ t("admin.health.provider") }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ providerLabel }}</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">{{ t("admin.health.model") }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">{{ health.ai.model }}</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-1">{{ t("admin.health.fallbackModel") }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white font-mono">{{ health.ai.fallbackModel }}</p>
+          </div>
+        </div>
+      </div>
+
       <div class="rounded-2xl border border-slate-200 dark:border-border-dark bg-white dark:bg-surface-dark p-6">
         <h2 class="font-display font-bold text-sm text-slate-900 dark:text-white mb-4">{{ t("admin.health.config") }}</h2>
         <ul class="space-y-2">
           <li class="flex items-center justify-between text-sm">
-            <span class="text-slate-600 dark:text-slate-300">OpenRouter API key</span>
+            <span class="text-slate-600 dark:text-slate-300">{{ t("admin.health.aiKey", { provider: providerLabel }) }}</span>
             <span class="badge" :class="health.config.aiConfigured ? 'badge-success' : 'badge-danger'">{{ health.config.aiConfigured ? t("admin.health.set") : t("admin.health.missing") }}</span>
           </li>
           <li class="flex items-center justify-between text-sm">
@@ -51,7 +69,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { CpuChipIcon, QueueListIcon, ClockIcon } from "@heroicons/vue/24/outline";
 import { adminApi } from "../../services/adminApi.js";
 import { useI18n } from "../../composables/useI18n.js";
@@ -61,6 +79,12 @@ import StatsCard from "../../components/StatsCard.vue";
 const { t } = useI18n();
 const health = ref(null);
 const loading = ref(false);
+
+const PROVIDER_LABELS = { gemini: "Gemini", openrouter: "OpenRouter", mock: "Mock" };
+const providerLabel = computed(() => {
+  const name = health.value?.ai?.provider || "";
+  return PROVIDER_LABELS[name] || name;
+});
 
 function formatUptime(seconds) {
   const h = Math.floor(seconds / 3600);

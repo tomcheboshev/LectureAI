@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { respondError } from "../../utils/httpError.js";
 import { getQueueStatus } from "../../services/jobQueue.js";
+import { getProvider, getProviderName } from "../../ai/provider/index.js";
 import ErrorLog from "../../models/ErrorLog.js";
 
 const router = Router();
@@ -47,8 +48,14 @@ router.get("/health", (_req, res) => {
       memoryHeapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
     },
     queue: getQueueStatus(),
+    ai: {
+      provider: getProviderName(),
+      model: getProvider().getModel(),
+      fallbackModel: getProvider().getFallbackModel(),
+      configured: getProvider().isConfigured(),
+    },
     config: {
-      aiConfigured: Boolean(process.env.OPENROUTER_API_KEY),
+      aiConfigured: getProvider().isConfigured(),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
       stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
     },

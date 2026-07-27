@@ -982,6 +982,11 @@ export default {
       config: "Configuration",
       set: "Set",
       missing: "Missing",
+      aiProvider: "AI provider",
+      provider: "Provider",
+      model: "Model",
+      fallbackModel: "Fallback model",
+      aiKey: "{provider} API key",
     },
     contact: {
       title: "Contact messages",
