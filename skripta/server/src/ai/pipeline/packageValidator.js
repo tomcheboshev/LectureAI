@@ -32,23 +32,21 @@ const ITEM_REPAIR_CONFIG = {
   quiz: { fieldsRequired: ["question", "explanation"], repair: repairQuizItem },
   flashcards: { fieldsRequired: ["front", "back"] },
   true_false_questions: { fieldsRequired: ["statement", "explanation"], repair: repairTrueFalseItem },
-  short_answer_questions: { fieldsRequired: ["question", "expected_answer"] },
+  // expected_answer/key_terms aren't in fieldsRequired: they power the
+  // deterministic answer-checking UI (see useAnswerChecking.js) but a task
+  // missing them is still a usable task (falls back to the plain
+  // hint/solution disclosure) — not worth discarding an otherwise-good item
+  // over, unlike task/solution which the whole item is meaningless without.
   practice_tasks: { fieldsRequired: ["task", "solution"] },
-  glossary: { fieldsRequired: ["term", "meaning"] },
   core_concepts: { fieldsRequired: ["term", "definition"] },
 };
-
-// Sections that must end up genuinely non-empty (after repair) and within
-// range of their target count to count as "ok" — an empty or wildly-off
-// result here is a real content gap worth one recovery attempt.
-const REQUIRED_NONEMPTY_SECTIONS = ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "core_concepts"];
 
 // Which of the array sections checked below belong to which generation
 // half — used by the `scope` option (see validateSections) so a
 // teaching-only or assessment-only response doesn't get the OTHER half's
 // missing fields flagged as a validation failure, deliberately deferred
 // content, matching UX_AI_OPTIMIZATION_PLAN.md Section 7.
-const ASSESSMENT_FIELDS = ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "glossary"];
+const ASSESSMENT_FIELDS = ["quiz", "flashcards", "true_false_questions", "practice_tasks"];
 
 function repairArraySection(pkg, field) {
   const { items, warnings } = repairItems(pkg[field], ITEM_REPAIR_CONFIG[field]);
@@ -83,8 +81,8 @@ function validateStudyNotes(pkg, report, warnings) {
 }
 
 // Sections beyond the ones tracked in `sections` still need normalizing —
-// an omitted/malformed study_scaffolding/chatbot_context/etc. would
-// otherwise still slip through as "completed." These always default to a
+// an omitted/malformed study_scaffolding/etc. would otherwise still slip
+// through as "completed." These always default to a
 // safe empty value rather than being flagged for recovery: none of them are
 // as user-blocking as a missing quiz/summary, and there's no
 // REGENERATABLE_SECTIONS entry for most of them anyway.
@@ -104,12 +102,6 @@ function defaultTeachingAuxiliaryFields(pkg) {
   }
   if (!Array.isArray(pkg.edge_cases_and_limits)) pkg.edge_cases_and_limits = [];
   if (!Array.isArray(pkg.transcription_corrections)) pkg.transcription_corrections = [];
-
-  if (!pkg.chatbot_context || typeof pkg.chatbot_context !== "object") pkg.chatbot_context = {};
-  for (const field of ["key_takeaways", "important_terms", "rules_formulas_or_methods", "student_confusion_points", "suggested_student_prompts"]) {
-    if (!Array.isArray(pkg.chatbot_context[field])) pkg.chatbot_context[field] = [];
-  }
-  if (!isNonEmptyString(pkg.chatbot_context.lecture_overview)) pkg.chatbot_context.lecture_overview = pkg.full_lecture_summary || "";
 }
 
 function defaultAssessmentAuxiliaryFields(pkg) {
@@ -133,16 +125,16 @@ function defaultAssessmentAuxiliaryFields(pkg) {
  *    behavior, used by chunkedGeneration.js and anything regenerating
  *    everything at once.
  *  - "teaching": only summary/study_notes/core_concepts/etc. are present;
- *    quiz/flashcards/practice_tasks/true_false/short_answer/glossary are
- *    deliberately absent (not yet generated), not a validation failure.
+ *    quiz/flashcards/practice_tasks/true_false are deliberately absent (not
+ *    yet generated), not a validation failure.
  *  - "assessment": the inverse — only quiz/flashcards/etc. are present;
  *    summary/study_notes/core_concepts are untouched on purpose (already
  *    saved from an earlier teaching-only call this response doesn't
  *    repeat). Critically, this must NOT default the teaching-owned
- *    auxiliary fields (chatbot_context, study_scaffolding, ...) — doing so
- *    would hand the caller empty values for fields that already have real,
- *    saved content, which is exactly what would get silently clobbered if
- *    that caller merges the whole `pkg` back into an existing document.
+ *    auxiliary fields (study_scaffolding, ...) — doing so would hand the
+ *    caller empty values for fields that already have real, saved content,
+ *    which is exactly what would get silently clobbered if that caller
+ *    merges the whole `pkg` back into an existing document.
  */
 export function validateSections(pkg, counts, images = [], { scope = "full" } = {}) {
   if (!pkg || typeof pkg !== "object") {
@@ -160,16 +152,12 @@ export function validateSections(pkg, counts, images = [], { scope = "full" } = 
     validateStudyNotes(pkg, report, warnings);
   }
 
-  for (const field of ["quiz", "flashcards", "true_false_questions", "short_answer_questions", "practice_tasks", "core_concepts", "glossary"]) {
+  for (const field of ["quiz", "flashcards", "true_false_questions", "practice_tasks", "core_concepts"]) {
     const isAssessmentField = ASSESSMENT_FIELDS.includes(field);
     if (scope === "teaching" && isAssessmentField) continue;
     if (scope === "assessment" && !isAssessmentField) continue;
 
     warnings.push(...repairArraySection(pkg, field));
-    if (!REQUIRED_NONEMPTY_SECTIONS.includes(field)) {
-      report[field] = { ok: true }; // glossary: "up to N terms" — legitimately allowed to be empty
-      continue;
-    }
     const countKey = SCALED_SECTIONS[field];
     const count = pkg[field].length;
     if (count === 0) {

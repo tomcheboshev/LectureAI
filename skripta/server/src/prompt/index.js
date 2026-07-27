@@ -4,7 +4,6 @@
 export { suggestedCounts } from "./counts.js";
 export {
   TEACHING_SYSTEM_PROMPT,
-  ASSESSMENT_SYSTEM_PROMPT,
   buildUserMessage,
   buildSummaryChunkSystemPrompt,
   buildSummaryChunkUserMessage,
@@ -18,5 +17,4 @@ export {
   buildRegenerateUserMessage,
   EXPLAIN_ACTIONS,
   buildExplainPrompt,
-  buildChatSystemPrompt,
 } from "./builders.js";

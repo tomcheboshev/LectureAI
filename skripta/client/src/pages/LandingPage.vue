@@ -46,8 +46,8 @@
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ t("landing.hero.mockFlashcardDef") }}</p>
         </div>
         <div class="absolute left-1/2 -translate-x-1/2 bottom-0 w-64 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark shadow-xl p-4 text-left animate-float" style="animation-delay:0.7s">
-          <p class="text-xs font-semibold text-accent mb-1">{{ t("landing.hero.mockAskLabel") }}</p>
-          <p class="text-sm text-slate-600 dark:text-slate-300">{{ t("landing.hero.mockAskQuestion") }}</p>
+          <p class="text-xs font-semibold text-accent mb-1">{{ t("landing.hero.mockPathLabel") }}</p>
+          <p class="text-sm text-slate-600 dark:text-slate-300">{{ t("landing.hero.mockPathText") }}</p>
         </div>
       </div>
     </section>
@@ -140,7 +140,7 @@
 import { useRouter } from "vue-router";
 import {
   ArrowRightIcon, SparklesIcon, ChevronDownIcon,
-  BookOpenIcon, AcademicCapIcon, ChatBubbleLeftRightIcon,
+  BookOpenIcon, AcademicCapIcon, MapIcon,
   RectangleStackIcon, ClipboardDocumentCheckIcon, ListBulletIcon,
 } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
@@ -166,7 +166,7 @@ const features = [
   { key: "autoQuiz", icon: ClipboardDocumentCheckIcon, tint: "bg-accent/10", color: "text-accent" },
   { key: "flashcards", icon: RectangleStackIcon, tint: "bg-success/10", color: "text-success" },
   { key: "practiceTasks", icon: ListBulletIcon, tint: "bg-warning/10", color: "text-warning" },
-  { key: "askLecture", icon: ChatBubbleLeftRightIcon, tint: "bg-danger/10", color: "text-danger" },
+  { key: "learningPath", icon: MapIcon, tint: "bg-danger/10", color: "text-danger" },
 ];
 
 const steps = [

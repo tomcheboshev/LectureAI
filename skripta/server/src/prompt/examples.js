@@ -58,9 +58,16 @@ export const FLASHCARD_WORKED_EXAMPLE = `EXAMPLE OF EXPECTED FLASHCARD QUALITY (
   "retention_hint": "Picture a staircase, not a tree — sorted insertion into a plain BST builds stairs, one step down-right per key."
 }`;
 
+// expected_answer/key_terms exist so the frontend can deterministically
+// check a student's typed answer with zero AI calls (scored key-term
+// matching — see client/src/composables/useAnswerChecking.js). key_terms
+// must be terms genuinely present in expected_answer, not invented ones.
 export const PRACTICE_TASK_WORKED_EXAMPLE = `EXAMPLE OF EXPECTED PRACTICE TASK QUALITY (illustrative — match this depth, not this topic):
 {
   "task": "Insert the keys 5, 3, 8, 1, 4 (in that order) into an empty BST. Draw the resulting tree structure and state its height.",
   "difficulty": "medium",
+  "hint": "Insert one key at a time, always comparing the new key against the current node to decide left or right.",
+  "expected_answer": "The resulting tree has 5 as root, 3 as its left child, 8 as its right child, and 1 and 4 as children of 3 — giving a height of 2.",
+  "key_terms": ["5 as root", "3 as left child", "8 as right child", "height of 2"],
   "solution": "**Step 1:** Insert 5 → becomes the root.\\n**Step 2:** Insert 3 → $3 < 5$, becomes left child of 5.\\n**Step 3:** Insert 8 → $8 > 5$, becomes right child of 5.\\n**Step 4:** Insert 1 → $1 < 5$, go left to 3; $1 < 3$, becomes left child of 3.\\n**Step 5:** Insert 4 → $4 < 5$, go left to 3; $4 > 3$, becomes right child of 3.\\n\\nResulting tree:\\n\`\`\`\\n      5\\n     / \\\\\\n    3   8\\n   / \\\\\\n  1   4\\n\`\`\`\\n**Height = 2** (root at level 0, leaves 1/4/8 at level... wait — 8 is at level 1, 1 and 4 are at level 2, so height is 2)."
 }`;

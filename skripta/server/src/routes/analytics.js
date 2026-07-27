@@ -29,7 +29,7 @@ router.get("/", async (req, res) => {
       aiByKind,
     ] = await Promise.all([
       computeStreak(ownerId),
-      DailyActivity.find({ owner: ownerId, date: { $gte: since } }, "-_id date quizAttempts flashcardReviews packagesGenerated chatMessages")
+      DailyActivity.find({ owner: ownerId, date: { $gte: since } }, "-_id date quizAttempts flashcardReviews packagesGenerated")
         .sort({ date: 1 })
         .lean(),
       StudyPackage.countDocuments({ owner: ownerId, status: { $ne: "failed" }, deletedAt: null }),

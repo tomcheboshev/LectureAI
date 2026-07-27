@@ -138,19 +138,28 @@ rules when touching it:
   every chapter has one.
 - **Tables**: GitHub-flavored Markdown pipe tables are rendered into `.rich-table-wrap`/`.rich-table` (not
   left as raw pipe text) — that conversion happens in `useMarkdown.js`.
-- **Exam Prep tab**: `formulaSheet`/`revisionChecklist` are computed **client-side** from data the package
-  already has (chapter `formulas`, `exam_tip`, `study_notes.exam_focus`) — this is a deliberate pattern:
-  prefer deriving a new view from existing data over asking the backend for a new AI-generated section,
-  since every new AI section costs generation time and money. Follow this pattern before adding a new
-  top-level schema field for a "derived" UI need.
+- **Practice Tasks tab**: each task's `expected_answer`/`key_terms` (generated once, at generation time —
+  see `server/CLAUDE.md`) power a **deterministic, zero-AI-call** answer-checking loop:
+  `useAnswerChecking.js` normalizes and scores the student's typed answer against `key_terms` client-side.
+  Never add an AI call to the checking path — the whole point of these two fields is that checking itself
+  costs nothing. Prefer deriving a new view from existing data over asking the backend for a new
+  AI-generated section wherever possible, since every new AI section costs generation time and money.
+- **Learning Path tab**: a gamified level map (`LearningPathMap.vue`) built from `pkg.summary` (one node per
+  chapter) — locked/unlocked/completed state, XP, and progress are **all deterministic client-side state**
+  (`useLearningPathProgress.js`, persisted per-package to `localStorage`), never AI-generated or AI-scored.
 
 ## UX Rules
 
 - Generation is asynchronous (202 + status/progress polling) — never block the UI waiting on a generation
   request; show real progress detail (`progressDetail` from the backend) where available.
 - Tab panes on `StudyPackagePage` use `v-show`, not `v-if`/`v-else-if` — switching tabs must never unmount
-  a pane's component tree, so in-progress state (current quiz question, chat history, learned flashcards)
-  survives a tab switch. Keep this pattern for any new tab.
+  a pane's component tree, so in-progress state (current quiz question, learned flashcards, typed practice
+  answers) survives a tab switch. Keep this pattern for any new tab — but see the gotcha below.
+- **v-show gotcha**: because every pane mounts immediately (not just the active one), a component whose
+  `setup()` reads a prop unconditionally (e.g. `props.items.map(...)`) will crash on page load if that
+  prop can legitimately be empty/undefined before its data exists yet (deferred generation, see
+  `server/CLAUDE.md`'s Section 7 note) — give every such prop a safe default (`default: () => []`), the
+  same pattern `FlashcardDeck`/`QuizPlayer` already use.
 - Every destructive or plan-limited action goes through the existing decision point
   (`useApiError.js`/`upgrade` store), not a bespoke inline error.
 

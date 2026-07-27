@@ -11,7 +11,7 @@ const AiUsageSchema = new Schema(
     package: { type: Schema.Types.ObjectId, ref: "StudyPackage", index: true },
     kind: {
       type: String,
-      enum: ["generate", "generate_chunk", "generate_synthesis", "regenerate", "explain", "chat", "image_extract"],
+      enum: ["generate", "generate_chunk", "generate_synthesis", "regenerate", "explain", "image_extract"],
       required: true,
       index: true,
     },

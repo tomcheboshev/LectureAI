@@ -1,9 +1,9 @@
 // Simple one-off AI calls with no chunking/recovery concerns: transcribing
-// one image, explaining a concept on demand, and replying in the lecture
-// chatbot. Each is a single call/response — nothing here needs the
-// validation or recovery machinery the study-package generation paths do.
+// one image and explaining a concept on demand. Each is a single
+// call/response — nothing here needs the validation or recovery machinery
+// the study-package generation paths do.
 
-import { buildExplainPrompt, buildChatSystemPrompt } from "../../prompt/index.js";
+import { buildExplainPrompt } from "../../prompt/index.js";
 import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, assertNotTruncated } from "./callAi.js";
 import { logAiUsage } from "../usageLogger.js";
 
@@ -55,31 +55,6 @@ export async function explainConcept(pkgDoc, { term, definition, action, compare
     return response.text;
   } catch (err) {
     console.error("AI explain error:", err);
-    throw err;
-  }
-}
-
-export async function chatAboutLecture(pkgDoc, messages) {
-  try {
-    // This app's own chat history already stores "user"/"assistant" — the
-    // same roles the provider-neutral turn shape expects, so no role
-    // translation is needed on the way in or out.
-    const chatMessages = messages.map((m) => ({ role: m.role, text: m.content }));
-
-    const response = await callAi({
-      system: buildChatSystemPrompt(pkgDoc),
-      messages: chatMessages,
-      maxTokens: MAX_OUTPUT_TOKENS.chat,
-      timeoutMs: CALL_TIMEOUT_MS.chat,
-      label: "chat reply",
-    });
-    console.log(`[chat] model=${response.model} finishReason=${response.finishReason} durationMs=${response.durationMs}`);
-    assertNotTruncated(response, "the chat reply");
-    logAiUsage(response, { ownerId: pkgDoc.owner, packageId: pkgDoc._id, kind: "chat" });
-
-    return response.text;
-  } catch (err) {
-    console.error("AI chat error:", err);
     throw err;
   }
 }

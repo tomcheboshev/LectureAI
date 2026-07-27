@@ -11,9 +11,9 @@ on their own half and deliberately don't repeat what's here.
 
 **LectureAI** turns uploaded lecture material — PDF, DOCX, PPTX, plain text/Markdown, subtitle files
 (SRT/VTT), or a YouTube URL — into a complete AI-generated study package: chapter summaries, core concepts,
-study notes, quiz, flashcards, practice tasks, true/false, short-answer questions, a glossary, a learning
-path, and a scoped AI tutor chatbot grounded only in that package's content. It's a subscription SaaS: free /
-pro / enterprise plans gate upload limits and generation quotas, billed through Stripe.
+study notes, quiz, flashcards, interactive practice tasks (deterministic answer checking, no AI in the
+loop), true/false questions, and a gamified learning path. It's a subscription SaaS: free / pro / enterprise
+plans gate upload limits and generation quotas, billed through Stripe.
 
 It is **two independent npm projects** — `client/` (Vue 3 SPA) and `server/` (Express API) — orchestrated
 from this root only for local development. There is no npm-workspaces/monorepo tooling; each has its own
@@ -179,8 +179,8 @@ Pinia store state.
 ## Project Goals
 
 - A study package should read like a premium interactive textbook (Notion/GitBook/NotebookLM-grade), not a
-  plain AI summary — and only include the widgets (code playground, diagrams, exam prep) that are actually
-  relevant to the uploaded material's subject.
+  plain AI summary — and only include the widgets (code playground, diagrams) that are actually relevant to
+  the uploaded material's subject.
 - Generation should stay fast — the parallel-call architecture exists specifically because a single serial
   call was the dominant latency cost; don't reintroduce serial AI calls where a parallel or chunked path
   already exists.

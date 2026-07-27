@@ -14,7 +14,6 @@ import { planAwareLimiter } from "./middleware/planAwareLimit.js";
 import authRouter from "./routes/auth.js";
 import oauthRouter from "./routes/oauth.js";
 import packagesRouter from "./routes/packages.js";
-import chatRouter from "./routes/chat.js";
 import analyticsRouter from "./routes/analytics.js";
 import billingRouter from "./routes/billing.js";
 import billingWebhookRouter from "./routes/billingWebhook.js";
@@ -122,7 +121,6 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/auth/oauth", oauthRouter);
 app.use("/api/packages", packagesRouter);
-app.use("/api/chat", chatRouter);
 app.use("/api/analytics", analyticsRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/referrals", referralsRouter);

@@ -13,7 +13,6 @@ const DailyActivitySchema = new Schema(
     quizAttempts: { type: Number, default: 0 },
     flashcardReviews: { type: Number, default: 0 },
     packagesGenerated: { type: Number, default: 0 },
-    chatMessages: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

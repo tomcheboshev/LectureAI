@@ -85,12 +85,17 @@ When you DO populate an entry:
 * \`alternative_solution\`: a genuinely different approach with a one-line tradeoff comparison, or \`""\` if there's no meaningfully different way to solve it.
 * \`expected_output\`: exactly what running this code prints or returns, or \`""\` if it has no observable output.`;
 
-// Governs quiz/flashcards/practice_tasks STYLE — used only by prompts that
-// produce the ASSESSMENT half (full + synthesis). Re-derives its own
-// classification (see comment above) rather than reading metadata, since
-// this call never sees the TEACHING half's output.
-export const ADAPTIVE_PRACTICE_RULE = `### SUBJECT-ADAPTIVE PRACTICE (decide first, silently, from the material itself)
-Determine which ONE category this material belongs to: Programming, Computer Science Theory, Mathematics, Physics, Chemistry, Biology, English, History, Business, Economics, Law, Medicine, or Other. Let that determine the STYLE of every exercise you write — never default to generic multiple-choice trivia regardless of subject:
+// Governs quiz/flashcards/practice_tasks STYLE — used by the ASSESSMENT
+// synthesis prompt. UX_AI_OPTIMIZATION_PLAN.md Section 6: ASSESSMENT now
+// always runs strictly after TEACHING has already classified the material
+// (never in parallel with it, see fullGeneration.js's Section 7 comment),
+// so the category is always already known by the time this call runs — the
+// user message states it explicitly (see buildSynthesisUserMessage's
+// `materialCategory` param) instead of asking the model to re-derive it
+// from scratch a second time. The "decide first" fallback only fires for a
+// caller that doesn't yet have a saved category to hand over.
+export const ADAPTIVE_PRACTICE_RULE = `### SUBJECT-ADAPTIVE PRACTICE
+If the input data states a "Material category", use that exact category — do not re-derive it. Otherwise, decide first, silently, from the material itself: determine which ONE category this material belongs to: Programming, Computer Science Theory, Mathematics, Physics, Chemistry, Biology, English, History, Business, Economics, Law, Medicine, or Other. Either way, let that category determine the STYLE of every exercise you write — never default to generic multiple-choice trivia regardless of subject:
 * **Programming / CS Theory:** \`practice_tasks\` should be dominated by "debug this code" (a snippet with a planted bug to find), "predict the output", "complete the missing code", and complexity-analysis questions — not just prose problems.
 * **Mathematics / Physics / Chemistry:** \`practice_tasks\` should be equations/numeric problems solved with a full step-by-step derivation in \`solution\`, mirroring the exact problem types the material itself demonstrates.
 * **English / language courses:** favor grammar correction, vocabulary-in-context, translation, and sentence-correction style items over abstract conceptual questions.
@@ -111,7 +116,7 @@ Never generate coding or algorithmic exercises for a non-programming subject, an
 // The single canonical LaTeX contract — previously restated 3 times with
 // drifting wording across the full/chunk/synthesis prompts.
 export const LATEX_RULES = `### LATEX FORMAT FOR TECHNICAL NOTATION
-* Wrap ALL mathematical symbols, equations, logical expressions, set theory, automata/grammar notation, or complexity bounds in LaTeX, using **only** \`$inline$\` or \`$$display$$\` delimiters — with NO exceptions and NO field left out. This applies everywhere text appears, not just in a "formula" field: key points, exam focus, common mistakes, algorithm steps, comparisons, glossary meanings, learning objectives — any bullet or sentence that mentions an operator, symbol, or piece of notation (e.g. "uses $\\cdot$ for the dot product", "the sequence $a_1, a_2, \\dots, a_n$") must delimit it, never leave it as bare backslash text.
+* Wrap ALL mathematical symbols, equations, logical expressions, set theory, automata/grammar notation, or complexity bounds in LaTeX, using **only** \`$inline$\` or \`$$display$$\` delimiters — with NO exceptions and NO field left out. This applies everywhere text appears, not just in a "formula" field: key points, exam focus, common mistakes, algorithm steps, comparisons, learning objectives — any bullet or sentence that mentions an operator, symbol, or piece of notation (e.g. "uses $\\cdot$ for the dot product", "the sequence $a_1, a_2, \\dots, a_n$") must delimit it, never leave it as bare backslash text.
 * Never use \`\\(...\\)\` or \`\\[...\\]\` — the frontend renderer only recognizes dollar-sign delimiters, and any other delimiter renders as broken raw text.
 * Never wrap a plain monetary amount in \`$\` (e.g. write "costs 500 USD", not "costs $500 dollars") — a lone \`$\` immediately followed by a number is indistinguishable from a math delimiter to the renderer and will break the surrounding text.
 * Use correct LaTeX commands for the domain — do not approximate with plain-text symbols:
@@ -185,7 +190,7 @@ export const CONTENT_LENGTH_RULE = `**Content length calibration:** \`definition
 
 export const FIDELITY_AUDIT_RULE = `**Fidelity to Source, With an Audit Trail:** Do not invent external case studies or history not mentioned. Raw transcripts often contain phonetic/homophone transcription errors (e.g., "vertex" mis-heard as "vortex", "SQL" as "sequel", "graph" as "giraffe"). You may contextually heal these into their correct domain-specific technical term, but every such correction MUST be logged as an entry in the top-level \`transcription_corrections\` array — never silently rewrite the source without a record of what you changed and why. If you made no corrections, return an empty array for that field.`;
 
-export const NO_REPETITION_RULE = `**No repetition across sections:** the same fact, definition, or explanation must not be restated near-verbatim in multiple places (e.g. \`core_concepts.definition\` vs \`glossary.meaning\` vs \`study_notes.main_ideas\` for the same term). Each section has a distinct job — \`summary\` narrates and teaches, \`core_concepts\` gives the precise reference definition, \`glossary\` is a terse lookup, \`study_notes\` is exam-oriented distillation. Write each field to serve its own job; cross-reference by name rather than re-explaining.`;
+export const NO_REPETITION_RULE = `**No repetition across sections:** the same fact, definition, or explanation must not be restated near-verbatim in multiple places (e.g. \`core_concepts.definition\` vs \`study_notes.main_ideas\` for the same term). Each section has a distinct job — \`summary\` narrates and teaches, \`core_concepts\` gives the precise reference definition, \`study_notes\` is exam-oriented distillation. Write each field to serve its own job; cross-reference by name rather than re-explaining.`;
 
 export const STYLE_VARIETY_RULE = `**Vary your phrasing:** do not open consecutive chapters with the same sentence template (e.g. always starting with "This chapter covers..." or "X is a concept that..."). Vary sentence openers and structure across chapters the way a human author would — repetitive templated phrasing is a tell that reduces trust in the material's quality even when the content itself is correct. Every sentence must teach something — if a sentence could be deleted without losing information, delete it. Use a concrete example only when it adds understanding a definition alone doesn't already provide; an example that just restates the definition in different words is filler, not illustration — cut it.`;
 
@@ -194,7 +199,8 @@ export const STYLE_VARIETY_RULE = `**Vary your phrasing:** do not open consecuti
 // told the acceptance bar up front instead of only discovering a mismatch
 // later.
 export const VALIDATION_RULES = `### VALIDATION CONTRACT (your response is checked against this — meet it the first time)
-* Every array-shaped section requested (quiz, flashcards, practice_tasks, true_false_questions, short_answer_questions) must be non-empty and contain a count reasonably close to the target given in TARGET CONTENT COUNTS — well outside that range is treated as a broken response.
+* Every array-shaped section requested (quiz, flashcards, practice_tasks, true_false_questions) must be non-empty and contain a count reasonably close to the target given in TARGET CONTENT COUNTS — well outside that range is treated as a broken response.
+* Every \`practice_tasks\` item's \`key_terms\` must be terms genuinely present in its own \`expected_answer\` — never invented terms absent from it (they power deterministic client-side answer checking, see \`expected_answer\`/\`key_terms\` in the schema).
 * Every quiz item's \`correctAnswer\` must match the text of one of its \`options\` **exactly**, character for character — not a paraphrase, not a different case/whitespace.
 * Every \`true_false_questions\` item's \`answer\` must be a literal JSON boolean (\`true\`/\`false\`), never a string.
 * Every image reference's \`id\` must be one of the exact ids given in the AVAILABLE IMAGES manifest — an invented or reused id is dropped and wastes the reference.

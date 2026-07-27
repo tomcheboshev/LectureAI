@@ -36,9 +36,9 @@ const StudyPackageSchema = new Schema(
     progressDetail: String,
     generationError: String,
 
-    // UX_AI_OPTIMIZATION_PLAN.md Section 7 — quiz/flashcards/practice tasks/
-    // true-false/short-answer/glossary are no longer generated at upload
-    // time. `status` becomes "completed" as soon as the TEACHING half
+    // UX_AI_OPTIMIZATION_PLAN.md Section 7 — quiz/flashcards/practice
+    // tasks/true-false are no longer generated at upload time. `status`
+    // becomes "completed" as soon as the TEACHING half
     // (summary/core_concepts/study_notes) is ready — the user can start
     // reading immediately — while this field tracks the separate,
     // on-demand generation of the assessment half, triggered the first
@@ -72,10 +72,10 @@ const StudyPackageSchema = new Schema(
     study_notes: { type: Schema.Types.Mixed, default: {} },
     quiz: { type: [Schema.Types.Mixed], default: [] },
     flashcards: { type: [Schema.Types.Mixed], default: [] },
+    // Each entry's expected_answer/key_terms power deterministic (non-AI)
+    // answer checking — see client/src/composables/useAnswerChecking.js.
     practice_tasks: { type: [Schema.Types.Mixed], default: [] },
     true_false_questions: { type: [Schema.Types.Mixed], default: [] },
-    short_answer_questions: { type: [Schema.Types.Mixed], default: [] },
-    glossary: { type: [Schema.Types.Mixed], default: [] },
     learning_objectives: { type: [String], default: [] },
     prerequisites: { type: [String], default: [] },
     recommended_next_steps: { type: [String], default: [] },
@@ -83,8 +83,6 @@ const StudyPackageSchema = new Schema(
     // (e.g. "vortex" -> "vertex") — keeps that correction visible instead of
     // a silent, untraceable rewrite of the source material.
     transcription_corrections: { type: [Schema.Types.Mixed], default: [] },
-    chatbot_context: { type: Schema.Types.Mixed, default: {} },
-    chat_history: { type: [Schema.Types.Mixed], default: [] },
     source: {
       type: {
         type: String,

@@ -173,9 +173,6 @@ export const api = {
   regenerateSection: (id, section) => http.post(`/packages/${id}/regenerate`, { section }).then((r) => r.data),
   generateAssessment: (id) => http.post(`/packages/${id}/generate-assessment`).then((r) => r.data),
   explainConcept: (id, payload) => http.post(`/packages/${id}/explain`, payload).then((r) => r.data),
-  chat: (id, messages) => http.post(`/chat/${id}`, { messages }).then((r) => r.data),
-  getChatHistory: (id) => http.get(`/chat/${id}`).then((r) => r.data),
-  clearChatHistory: (id) => http.delete(`/chat/${id}`).then((r) => r.data),
 
   // Analytics
   submitQuizAttempt: (id, answers) => http.post(`/packages/${id}/quiz-attempts`, { answers }).then((r) => r.data),

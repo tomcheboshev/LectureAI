@@ -56,7 +56,7 @@ function auth(token) {
 }
 
 // [method, static label for the test title, path-builder, body] — every
-// ID-scoped route in packages.js, chat.js, and support.js as of this audit.
+// ID-scoped route in packages.js and support.js as of this audit.
 // Each entry's ownership check is the FIRST thing its handler does
 // (verified by reading every one of these route files directly before
 // writing this suite), so a 404 here means the ownership boundary held —
@@ -78,9 +78,6 @@ const ROUTES = [
   ["post", "/api/packages/:id/quiz-attempts", () => `/api/packages/${pkg._id}/quiz-attempts`, { answers: [{ questionIndex: 0, selected: "a" }] }],
   ["post", "/api/packages/:id/flashcard-reviews", () => `/api/packages/${pkg._id}/flashcard-reviews`, { cardIndex: 0, known: true }],
   ["delete", "/api/packages/:id", () => `/api/packages/${pkg._id}`, undefined],
-  ["get", "/api/chat/:id", () => `/api/chat/${pkg._id}`, undefined],
-  ["post", "/api/chat/:id", () => `/api/chat/${pkg._id}`, { messages: [{ role: "user", content: "hi" }] }],
-  ["delete", "/api/chat/:id", () => `/api/chat/${pkg._id}`, undefined],
   ["get", "/api/support/:id", () => `/api/support/${ticket._id}`, undefined],
 ];
 

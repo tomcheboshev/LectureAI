@@ -553,8 +553,6 @@ const ASSESSMENT_RESULT_FIELDS = [
   "flashcards",
   "practice_tasks",
   "true_false_questions",
-  "short_answer_questions",
-  "glossary",
   "learning_objectives",
   "prerequisites",
   "recommended_next_steps",
@@ -565,7 +563,13 @@ async function runAssessmentGeneration(id, ownerId) {
     const doc = await StudyPackage.findById(id).select("+raw_transcript");
     if (!doc) return; // deleted mid-flight — nothing to do
     const result = await generateAssessmentForPackage(
-      { summary: doc.summary, video_title: doc.metadata?.video_title, subject: doc.metadata?.subject, transcript: doc.raw_transcript },
+      {
+        summary: doc.summary,
+        video_title: doc.metadata?.video_title,
+        subject: doc.metadata?.subject,
+        material_category: doc.metadata?.material_category,
+        transcript: doc.raw_transcript,
+      },
       { ownerId, packageId: id }
     );
     const update = { assessmentStatus: "completed", $unset: { assessmentError: "" } };
@@ -843,13 +847,12 @@ router.post("/:id/duplicate", async (req, res) => {
       return res.status(400).json({ error: "Only a fully generated study package can be duplicated." });
     }
 
-    const { _id, createdAt, updatedAt, chat_history, ...rest } = original;
+    const { _id, createdAt, updatedAt, ...rest } = original;
     const copy = await withLock(String(req.userId), async () => {
       await assertPackageLimit(req.userId, req.user.plan);
       return StudyPackage.create({
         ...rest,
         owner: req.userId,
-        chat_history: [],
         metadata: { ...original.metadata, video_title: `${original.metadata?.video_title || "Untitled"} (copy)` },
       });
     });

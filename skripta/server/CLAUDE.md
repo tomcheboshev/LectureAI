@@ -112,24 +112,30 @@ Full flow from upload to a saved `StudyPackage`:
    its own reasoning and conditionally fills subject-specific fields (e.g. chapter `code_examples`) — this
    happens **inside** the existing calls, not as a separate classification call, specifically to avoid
    adding a third sequential round-trip to a pipeline whose main goal is speed.
-5. **Generation** (`ai/generation/`) — for typical inputs, `fullGeneration.js` fires **TEACHING**
-   (summary/core_concepts/study_notes/chatbot_context — the only half that sees images) and **ASSESSMENT**
-   (quiz/flashcards/practice_tasks/etc. — text only) as two calls via `Promise.allSettled`, in parallel.
-   This halves wall-clock time versus one serial call, and if one half fails after retries, the other
-   half's real content is kept (not discarded) and the missing sections flow into step 7. Large multi-file
-   inputs instead go through `chunkedGeneration.js`: per-source chapter generation (bounded concurrency via
-   `ai/pipeline/concurrency.js`'s `runWithConcurrency`), then a synthesis step that applies the same
-   teaching/assessment parallel split to a *distilled* version of the chapters (not the raw transcripts
-   again — keeps the synthesis call's input bounded regardless of how much source material there was).
-   `sectionGeneration.js` is the single shared code path for regenerating one section, used by both the
-   manual `/regenerate` route and step 7's automatic recovery — don't add a second implementation of
-   "regenerate one section."
+5. **Generation** (`ai/generation/`) — `fullGeneration.js`'s `generateTeachingOnly()` generates only the
+   TEACHING half (summary/core_concepts/study_notes — the only half that sees images) at upload time; a
+   package's `status` becomes `"completed"` as soon as this is ready, so the user can start reading
+   immediately. The ASSESSMENT half (quiz/flashcards/practice_tasks/true_false, each practice task carrying
+   an `expected_answer`/`key_terms` pair for deterministic client-side checking) is deliberately **deferred**
+   — `generateAssessmentForPackage()` derives it from the already-generated summary (not the raw transcript
+   again) the first time the user opens a tab that needs it, via `POST /:id/generate-assessment` (202 +
+   poll, tracked by the package's independent `assessmentStatus` field). This is
+   `UX_AI_OPTIMIZATION_PLAN.md` Section 7 — it replaced an earlier parallel two-call-at-upload-time design;
+   don't reintroduce eager assessment generation. Large multi-file inputs instead go through
+   `chunkedGeneration.js`: per-source chapter generation (bounded concurrency via
+   `ai/pipeline/concurrency.js`'s `runWithConcurrency`), then a teaching-only synthesis step over a
+   *distilled* version of the chapters (not the raw transcripts again — keeps the synthesis call's input
+   bounded regardless of how much source material there was); assessment generation for a chunked-path
+   package goes through the same deferred, on-demand route. `sectionGeneration.js` is the single shared code
+   path for regenerating one section, used by both the manual `/regenerate` route and step 7's automatic
+   recovery — don't add a second implementation of "regenerate one section."
 6. **AI provider call** (`ai/provider/`) — `provider/index.js` is the abstraction (`getProvider()`), backed
-   today by `provider/openrouter.js` only. **Always call through this abstraction, never import the
-   OpenRouter client directly** — this is what makes swapping/adding a provider a config change instead of
-   an every-call-site change. Every call passes through the global rate limiter (`ai/rateLimiter.js`) —a
-   process-wide rolling-window gate, `OPENROUTER_RPM_LIMIT`/`OPENROUTER_TPM_LIMIT` (default 10 req/min /
-   250k tokens/min, env-overridable) — callers queue serially rather than racing for a slot.
+   by `provider/gemini.js` (default, `AI_PROVIDER=gemini`) and `provider/openrouter.js` (selectable via
+   `AI_PROVIDER=openrouter`). **Always call through this abstraction, never import a provider client
+   directly** — this is what makes swapping/adding a provider a config change instead of an every-call-site
+   change. Every call passes through the global rate limiter (`ai/rateLimiter.js`) — a process-wide
+   rolling-window gate, `OPENROUTER_RPM_LIMIT`/`OPENROUTER_TPM_LIMIT` (default 10 req/min / 250k tokens/min,
+   env-overridable) — callers queue serially rather than racing for a slot.
 7. **Validation** (`ai/pipeline/packageValidator.js`) — every section is checked independently; a bad
    section is recorded, never thrown — the rest of the package keeps flowing.
 8. **Repair** (`ai/pipeline/recoveryManager.js`) — sections marked invalid are regenerated concurrently
@@ -144,7 +150,7 @@ Full flow from upload to a saved `StudyPackage`:
 **JSON repair, retries, and truncation**: `ai/pipeline/jsonRepair.js` handles malformed/truncated JSON
 extraction from a raw model response before it ever reaches validation; `callAi.js` (in `ai/generation/`)
 owns per-call-type token/timeout budgets (`MAX_OUTPUT_TOKENS`, `CALL_TIMEOUT_MS`, keyed by call kind:
-`teaching`/`assessment`/`section`/`explain`/`chat`/`image`/`chunk`) and retry-with-backoff on 429/5xx via the
+`teaching`/`assessment`/`section`/`explain`/`image`/`chunk`) and retry-with-backoff on 429/5xx via the
 provider layer.
 
 ## AI Rules
@@ -166,7 +172,7 @@ provider layer.
 - 11 Mongoose models: `User` (account + embedded `refreshTokens[]`/`connectedAccounts[]`), `StudyPackage`
   (generated content, `Mixed`-typed for AI-shape flexibility, `status`/`progress`/`progressDetail` for
   async generation), `QuizAttempt`, `FlashcardReview`, `DailyActivity` (streaks), `AiUsage` (token/cost log
-  per call, `kind` enum: `generate`/`chunk`/`synthesis`/`regenerate`/`explain`/`chat`/`image_extract`),
+  per call, `kind` enum: `generate`/`chunk`/`synthesis`/`regenerate`/`explain`/`image_extract`),
   `Invoice` (mirrors Stripe), `AdminActionLog` (audit trail), `ErrorLog`, `ContactMessage`, `SupportTicket`.
 - `StudyPackage`'s top-level content fields are `Schema.Types.Mixed` on purpose — validate AI output shape
   in the service layer (the `ai/pipeline/` validators), not by tightening the Mongoose schema. The handful

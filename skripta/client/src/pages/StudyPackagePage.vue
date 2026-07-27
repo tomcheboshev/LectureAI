@@ -138,9 +138,9 @@
       <!--
         Every pane below uses v-show (not v-if/v-else-if) so switching tabs
         never unmounts a pane's component tree — QuizPlayer/FlashcardDeck/
-        TrueFalseQuiz/ConceptExplainer/ChatPanel all keep their in-progress
-        state (current question, learned cards, chat history, fetched
-        explanations) when the student glances at another tab and comes
+        TrueFalseQuiz/ConceptExplainer all keep their in-progress state
+        (current question, learned cards, fetched explanations, typed
+        practice answers) when the student glances at another tab and comes
         back, instead of resetting on every revisit.
       -->
       <div class="flex-1 min-w-0">
@@ -329,25 +329,6 @@
             </template>
           </div>
 
-          <!-- GLOSSARY -->
-          <div v-show="tab === 'glossary'" class="flex flex-col gap-4">
-            <div class="flex items-center justify-between gap-3">
-              <div class="relative max-w-xs flex-1">
-                <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input v-model="glossaryQuery" :placeholder="t('studyPackage.glossary.searchPlaceholder')" class="w-full rounded-lg border border-slate-200 dark:border-border-dark bg-white dark:bg-surface-dark pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40" />
-              </div>
-              <RegenerateButton :package-id="pkg._id" section="glossary" @regenerated="(d) => (pkg.glossary = d.glossary)" />
-            </div>
-            <EmptyState v-if="!pkg.glossary?.length" :icon="QueueListIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
-            <dl v-else class="rounded-2xl border border-slate-200 dark:border-border-dark divide-y divide-slate-100 dark:divide-border-dark">
-              <div v-for="g in filteredGlossary" :key="g.term" class="px-6 py-4">
-                <dt class="font-display font-bold text-base text-slate-900 dark:text-white">{{ g.term }}</dt>
-                <dd class="text-base text-slate-500 dark:text-slate-400 mt-1 leading-relaxed" v-html="renderLatexText(g.meaning)"></dd>
-              </div>
-              <p v-if="filteredGlossary.length === 0" class="px-5 py-6 text-sm text-slate-400 text-center">{{ t("studyPackage.glossary.noMatches", { query: glossaryQuery }) }}</p>
-            </dl>
-          </div>
-
           <!-- ASSESSMENT PENDING/GENERATING/FAILED — shown instead of any of the
                5 panes below until the deferred quiz/flashcards/practice/
                true-false/short-answer half has actually been generated (see
@@ -393,15 +374,52 @@
             <div v-for="(task, i) in pkg.practice_tasks" :key="i" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
               <span class="badge mb-3" :class="diffTint(task.difficulty)">{{ task.difficulty }}</span>
               <p class="font-medium text-base text-slate-900 dark:text-white mb-3 leading-relaxed" v-html="renderLatexText(task.task)"></p>
-              <details class="mb-2 group">
+              <details class="mb-3 group">
                 <summary class="cursor-pointer text-sm font-semibold text-primary list-none flex items-center gap-1">
                   <ChevronRightIcon class="w-4 h-4 group-open:rotate-90 transition-transform" /> {{ t("studyPackage.practice.hint") }}
                 </summary>
                 <p class="text-base text-slate-500 dark:text-slate-400 mt-2 pl-5 leading-relaxed" v-html="renderLatexText(task.hint)"></p>
               </details>
+
+              <!-- Deterministic, zero-AI-call answer checking (see
+                   useAnswerChecking.js) — only shown when this task actually
+                   has key_terms to score against; older packages generated
+                   before this field existed fall back to the plain
+                   hint/solution disclosure below instead. -->
+              <template v-if="task.key_terms?.length">
+                <div class="flex gap-2 mb-3">
+                  <input
+                    v-model="practiceAnswers[i]"
+                    type="text"
+                    :placeholder="t('studyPackage.practice.answerPlaceholder')"
+                    class="flex-1 rounded-lg border border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+                    @keydown.enter="checkPracticeAnswer(i, task)"
+                  />
+                  <button
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0"
+                    :disabled="!practiceAnswers[i]?.trim()"
+                    @click="checkPracticeAnswer(i, task)"
+                  >
+                    {{ practiceResults[i] ? t("studyPackage.practice.checkAgain") : t("studyPackage.practice.checkAnswer") }}
+                  </button>
+                </div>
+                <div
+                  v-if="practiceResults[i]"
+                  class="rounded-xl border-2 p-4 mb-3 text-sm leading-relaxed"
+                  :class="practiceResults[i].correct ? 'border-success/40 bg-success/5' : 'border-danger/40 bg-danger/5'"
+                >
+                  <p class="font-semibold flex items-center gap-1.5 mb-2" :class="practiceResults[i].correct ? 'text-success' : 'text-danger'">
+                    <CheckCircleIcon v-if="practiceResults[i].correct" class="w-4 h-4" />
+                    <XCircleIcon v-else class="w-4 h-4" />
+                    {{ practiceResults[i].correct ? t("studyPackage.practice.correct") : t("studyPackage.practice.incorrect") }}
+                  </p>
+                  <p class="text-slate-600 dark:text-slate-300"><strong>{{ t("studyPackage.practice.expectedAnswer") }}:</strong> <span v-html="renderLatexText(task.expected_answer)"></span></p>
+                </div>
+              </template>
+
               <details class="group">
                 <summary class="cursor-pointer text-sm font-semibold text-primary list-none flex items-center gap-1">
-                  <ChevronRightIcon class="w-4 h-4 group-open:rotate-90 transition-transform" /> {{ t("studyPackage.practice.solution") }}
+                  <ChevronRightIcon class="w-4 h-4 group-open:rotate-90 transition-transform" /> {{ task.key_terms?.length ? t("studyPackage.practice.viewSolution") : t("studyPackage.practice.solution") }}
                 </summary>
                 <div class="text-base text-slate-600 dark:text-slate-300 mt-2 pl-5 leading-relaxed"><RichContent :text="task.solution" /></div>
               </details>
@@ -417,85 +435,18 @@
             <TrueFalseQuiz :key="trueFalseKey" :questions="pkg.true_false_questions" />
           </div>
 
-          <!-- SHORT ANSWER -->
-          <div v-show="tab === 'shortanswer' && pkg.assessmentStatus === 'completed'" class="flex flex-col gap-3">
-            <div class="flex justify-end">
-              <RegenerateButton :package-id="pkg._id" section="short_answer_questions" @regenerated="(d) => (pkg.short_answer_questions = d.short_answer_questions)" />
-            </div>
-            <EmptyState v-if="!pkg.short_answer_questions?.length" :icon="PencilSquareIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
-            <div v-for="(q, i) in pkg.short_answer_questions" :key="i" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-              <p class="font-medium text-base text-slate-900 dark:text-white mb-3 leading-relaxed" v-html="renderLatexText(q.question)"></p>
-              <textarea v-model="shortAnswerDrafts[i]" rows="2" :placeholder="t('studyPackage.shortAnswer.placeholder')" class="w-full rounded-lg border border-slate-200 dark:border-border-dark bg-slate-50 dark:bg-white/5 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40 mb-3"></textarea>
-              <details class="group">
-                <summary class="cursor-pointer text-sm font-semibold text-primary list-none flex items-center gap-1">
-                  <ChevronRightIcon class="w-4 h-4 group-open:rotate-90 transition-transform" /> {{ t("studyPackage.shortAnswer.reveal") }}
-                </summary>
-                <div class="mt-2 pl-5">
-                  <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 leading-relaxed" v-html="renderMarkdown(q.expected_answer)"></div>
-                  <p class="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed"><strong>{{ t("studyPackage.shortAnswer.gradingHint") }}</strong> <span v-html="renderLatexText(q.grading_hint)"></span></p>
-                </div>
-              </details>
-            </div>
-          </div>
-
           <!-- LEARNING PATH -->
           <div v-show="tab === 'path'">
-            <EmptyState v-if="!hasPathContent" :icon="MapIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
-            <div v-else class="grid sm:grid-cols-2 gap-5">
-              <div v-if="pkg.learning_objectives?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6 sm:col-span-2">
-                <h3 class="font-display font-bold text-lg mb-4">{{ t("studyPackage.path.objectives") }}</h3>
-                <ul class="flex flex-col gap-3">
-                  <li v-for="o in pkg.learning_objectives" :key="o" class="flex items-start gap-2.5 text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <CheckCircleIcon class="w-5 h-5 text-success shrink-0 mt-0.5" /> <span v-html="renderLatexText(o)"></span>
-                  </li>
-                </ul>
-              </div>
-              <div v-if="pkg.prerequisites?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.path.prerequisites") }}</h3>
-                <ul class="list-disc list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="p in pkg.prerequisites" :key="p" v-html="renderLatexText(p)"></li></ul>
-              </div>
-              <div v-if="pkg.recommended_next_steps?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.path.nextSteps") }}</h3>
-                <ul class="list-disc list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="n in pkg.recommended_next_steps" :key="n" v-html="renderLatexText(n)"></li></ul>
-              </div>
-            </div>
-          </div>
-
-          <!-- EXAM PREP -->
-          <div v-show="tab === 'examprep'" class="flex flex-col gap-6">
-            <EmptyState v-if="!formulaSheet.length && !revisionChecklist.length" :icon="TrophyIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
-            <template v-else>
-              <div v-if="revisionChecklist.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-1 flex items-center gap-2"><TrophyIcon class="w-5 h-5 text-warning" /> {{ t("studyPackage.examPrep.checklistTitle") }}</h3>
-                <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t("studyPackage.examPrep.checklistSubtitle") }}</p>
-                <ul class="flex flex-col gap-3">
-                  <li v-for="(item, i) in revisionChecklist" :key="i" class="flex items-start gap-2.5 text-base text-slate-700 dark:text-slate-200 leading-relaxed">
-                    <input type="checkbox" class="mt-1.5 w-4 h-4 rounded border-slate-300 text-primary shrink-0" />
-                    <span>
-                      <span v-html="renderLatexText(item.text)"></span>
-                      <span v-if="item.source" class="text-xs text-slate-400 ml-1.5">— {{ item.source }}</span>
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
-              <div v-if="formulaSheet.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-4">{{ t("studyPackage.examPrep.formulaSheetTitle") }}</h3>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div v-for="(f, i) in formulaSheet" :key="i" class="rounded-xl bg-slate-50 dark:bg-white/5 border border-dashed border-slate-200 dark:border-border-dark p-4">
-                    <p class="text-xs font-semibold text-slate-400 mb-1">{{ f.chapterTitle }}</p>
-                    <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">{{ f.name }}</p>
-                    <div class="text-lg text-slate-900 dark:text-white my-1.5" v-html="renderBlockFormula(f.formula)"></div>
-                    <p v-if="f.when_to_use" class="text-xs text-slate-500 dark:text-slate-400" v-html="renderLatexText(f.when_to_use)"></p>
-                  </div>
-                </div>
-              </div>
-            </template>
-          </div>
-
-          <!-- CHAT -->
-          <div v-show="tab === 'chat'" class="max-w-2xl">
-            <ChatPanel :package-id="pkg._id" :suggested-prompts="pkg.chatbot_context?.suggested_student_prompts || []" />
+            <EmptyState v-if="!pkg.summary?.length" :icon="MapIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
+            <LearningPathMap
+              v-else
+              :package-id="pkg._id"
+              :chapters="pkg.summary"
+              :objectives="pkg.learning_objectives"
+              :prerequisites="pkg.prerequisites"
+              :next-steps="pkg.recommended_next_steps"
+              @view-summary="tab = 'summary'"
+            />
           </div>
       </div>
     </div>
@@ -522,12 +473,11 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import {
-  ArrowLeftIcon, TrashIcon, MagnifyingGlassIcon, ChevronRightIcon, ArrowDownTrayIcon,
-  FireIcon, CheckCircleIcon, BookOpenIcon, AcademicCapIcon, DocumentTextIcon,
-  QueueListIcon, QuestionMarkCircleIcon, Squares2X2Icon, ClipboardDocumentCheckIcon,
-  CheckIcon, PencilSquareIcon, MapIcon, ChatBubbleLeftRightIcon,
+  ArrowLeftIcon, TrashIcon, ChevronRightIcon, ArrowDownTrayIcon,
+  FireIcon, CheckCircleIcon, XCircleIcon, BookOpenIcon, AcademicCapIcon, DocumentTextIcon,
+  QuestionMarkCircleIcon, Squares2X2Icon, ClipboardDocumentCheckIcon,
+  CheckIcon, MapIcon,
   VideoCameraIcon, DocumentIcon, SparklesIcon, ExclamationTriangleIcon, ArrowPathIcon,
-  TrophyIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
@@ -535,17 +485,18 @@ import { useAuthStore } from "../stores/auth.js";
 import { downloadMarkdown, downloadJson, openPrintView } from "../composables/useExport.js";
 import { renderLatexText, renderBlockFormula } from "../composables/useLatex.js";
 import { renderMarkdown } from "../composables/useMarkdown.js";
+import { scoreAnswer } from "../composables/useAnswerChecking.js";
 import { useI18n } from "../composables/useI18n.js";
 import { useClickOutside } from "../composables/useClickOutside.js";
 import QuizPlayer from "../components/QuizPlayer.vue";
 import FlashcardDeck from "../components/FlashcardDeck.vue";
 import TrueFalseQuiz from "../components/TrueFalseQuiz.vue";
-import ChatPanel from "../components/ChatPanel.vue";
 import ConceptExplainer from "../components/ConceptExplainer.vue";
 import RegenerateButton from "../components/RegenerateButton.vue";
 import YouTubePlayer from "../components/YouTubePlayer.vue";
 import RichContent from "../components/RichContent.vue";
 import CodeExample from "../components/CodeExample.vue";
+import LearningPathMap from "../components/LearningPathMap.vue";
 import Modal from "../components/ui/Modal.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import InfoCard from "../components/ui/InfoCard.vue";
@@ -563,8 +514,8 @@ const tab = ref("summary");
 const confirmDelete = ref(false);
 const retrying = ref(false);
 const deleting = ref(false);
-const glossaryQuery = ref("");
-const shortAnswerDrafts = reactive({});
+const practiceAnswers = reactive({});
+const practiceResults = reactive({});
 const exportOpen = ref(false);
 const exportMenuRef = ref(null);
 useClickOutside(exportMenuRef, () => (exportOpen.value = false));
@@ -572,11 +523,11 @@ const quizKey = ref(0);
 const flashcardsKey = ref(0);
 const trueFalseKey = ref(0);
 
-// Quiz/flashcards/practice/true-false/short-answer generation is deferred
-// until the user actually opens one of these tabs (UX_AI_OPTIMIZATION_PLAN.md
-// Section 7) — avoids paying for the assessment half on packages the user
-// never looks past the summary of.
-const ASSESSMENT_TAB_IDS = ["quiz", "flashcards", "practice", "truefalse", "shortanswer"];
+// Quiz/flashcards/practice/true-false generation is deferred until the user
+// actually opens one of these tabs (UX_AI_OPTIMIZATION_PLAN.md Section 7) —
+// avoids paying for the assessment half on packages the user never looks
+// past the summary of.
+const ASSESSMENT_TAB_IDS = ["quiz", "flashcards", "practice", "truefalse"];
 function isAssessmentTab(id) {
   return ASSESSMENT_TAB_IDS.includes(id);
 }
@@ -585,42 +536,19 @@ const tabs = [
   { id: "summary", labelKey: "studyPackage.tabs.summary", icon: BookOpenIcon },
   { id: "concepts", labelKey: "studyPackage.tabs.concepts", icon: AcademicCapIcon },
   { id: "notes", labelKey: "studyPackage.tabs.notes", icon: DocumentTextIcon },
-  { id: "glossary", labelKey: "studyPackage.tabs.glossary", icon: QueueListIcon },
   { id: "quiz", labelKey: "studyPackage.tabs.quiz", icon: QuestionMarkCircleIcon },
   { id: "flashcards", labelKey: "studyPackage.tabs.flashcards", icon: Squares2X2Icon },
   { id: "practice", labelKey: "studyPackage.tabs.practice", icon: ClipboardDocumentCheckIcon },
   { id: "truefalse", labelKey: "studyPackage.tabs.truefalse", icon: CheckIcon },
-  { id: "shortanswer", labelKey: "studyPackage.tabs.shortanswer", icon: PencilSquareIcon },
   { id: "path", labelKey: "studyPackage.tabs.path", icon: MapIcon },
-  { id: "examprep", labelKey: "studyPackage.tabs.examprep", icon: TrophyIcon },
-  { id: "chat", labelKey: "studyPackage.tabs.chat", icon: ChatBubbleLeftRightIcon },
 ];
 
-// Exam Prep tab is entirely derived client-side from data the package
-// already has (chapter formulas + exam_tip, study_notes.exam_focus) — no
-// extra AI call, no new backend section, stays fast per the "don't generate
-// unnecessary sections" requirement while still giving every package a
-// last-minute revision view.
-const formulaSheet = computed(() => {
-  const list = [];
-  for (const c of pkg.value?.summary || []) {
-    for (const f of c.formulas || []) {
-      if (f?.formula) list.push({ ...f, chapterTitle: c.topic_title });
-    }
-  }
-  return list;
-});
-
-const revisionChecklist = computed(() => {
-  const items = [];
-  for (const c of pkg.value?.summary || []) {
-    if (c.exam_tip) items.push({ text: c.exam_tip, source: c.topic_title });
-  }
-  for (const x of pkg.value?.study_notes?.exam_focus || []) {
-    items.push({ text: x, source: null });
-  }
-  return items;
-});
+// Deterministic (zero-AI-call) practice-task answer checking — see
+// useAnswerChecking.js. Keyed by task index within the current
+// pkg.practice_tasks array, same pattern as quizKey/etc. above.
+function checkPracticeAnswer(i, task) {
+  practiceResults[i] = scoreAnswer(practiceAnswers[i], task.key_terms);
+}
 
 const youtubePlayer = ref(null);
 const youtubeVideoId = computed(() => {
@@ -667,16 +595,6 @@ const hasNotesContent = computed(() => {
     n.processes_or_steps?.length || n.comparisons?.length || n.common_misunderstandings?.length || n.exam_focus?.length
   );
 });
-const hasPathContent = computed(() =>
-  Boolean(pkg.value?.learning_objectives?.length || pkg.value?.prerequisites?.length || pkg.value?.recommended_next_steps?.length)
-);
-const filteredGlossary = computed(() => {
-  const list = [...(pkg.value?.glossary || [])].sort((a, b) => a.term.localeCompare(b.term));
-  const q = glossaryQuery.value.trim().toLowerCase();
-  if (!q) return list;
-  return list.filter((g) => g.term.toLowerCase().includes(q) || g.meaning.toLowerCase().includes(q));
-});
-
 const PROGRESS_STEP_KEYS = {
   queued: "studyPackage.progress.queued",
   extracting: "studyPackage.progress.extracting",

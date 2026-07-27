@@ -150,7 +150,7 @@ async function generateSynthesisHalf(half, systemPrompt, { video_title, subject,
 }
 
 // UX_AI_OPTIMIZATION_PLAN.md Section 7: the synthesis step used to fire
-// TEACHING (core_concepts/study_notes/chatbot_context) and ASSESSMENT
+// TEACHING (core_concepts/study_notes) and ASSESSMENT
 // (quiz/flashcards/practice/etc.) as two parallel calls. Only TEACHING
 // runs here now — ASSESSMENT is generated separately, on demand, the
 // first time the user opens a tab that needs it (see fullGeneration.js's

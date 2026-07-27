@@ -25,7 +25,6 @@ export const SCALED_SECTIONS = {
   flashcards: "flashcards",
   practice_tasks: "practice",
   true_false_questions: "trueFalse",
-  short_answer_questions: "shortAnswer",
 };
 
 // Repairs/prunes an array of items in place rather than failing the whole

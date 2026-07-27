@@ -41,12 +41,6 @@ export function toMarkdown(pkg, { watermark = false } = {}) {
     }
   }
 
-  if (pkg.glossary?.length) {
-    lines.push("## Glossary", "");
-    for (const g of pkg.glossary) lines.push(`- **${g.term}** — ${g.meaning}`);
-    lines.push("");
-  }
-
   if (pkg.quiz?.length) {
     lines.push("## Quiz", "");
     pkg.quiz.forEach((q, i) => {
@@ -65,7 +59,7 @@ export function toMarkdown(pkg, { watermark = false } = {}) {
   if (pkg.practice_tasks?.length) {
     lines.push("## Practice Tasks", "");
     for (const t of pkg.practice_tasks) {
-      lines.push(`### (${t.difficulty}) ${t.task}`, "", `**Hint:** ${t.hint || ""}`, "", `**Solution:** ${t.solution || ""}`, "");
+      lines.push(`### (${t.difficulty}) ${t.task}`, "", `**Hint:** ${t.hint || ""}`, "", `**Expected answer:** ${t.expected_answer || ""}`, "", `**Solution:** ${t.solution || ""}`, "");
     }
   }
 
@@ -73,13 +67,6 @@ export function toMarkdown(pkg, { watermark = false } = {}) {
     lines.push("## True / False", "");
     pkg.true_false_questions.forEach((q, i) => {
       lines.push(`${i + 1}. ${q.statement} — **${q.answer ? "True" : "False"}**`, `   _${q.explanation || ""}_`, "");
-    });
-  }
-
-  if (pkg.short_answer_questions?.length) {
-    lines.push("## Short Answer", "");
-    pkg.short_answer_questions.forEach((q, i) => {
-      lines.push(`${i + 1}. ${q.question}`, "", `**Expected answer:** ${q.expected_answer || ""}`, "");
     });
   }
 
@@ -136,8 +123,6 @@ export function openPrintView(pkg, { watermark = false } = {}) {
     .map((c) => `<h3>${esc(c.term)}</h3><p>${esc(c.definition)}</p><p><em>Why it matters: ${esc(c.why_it_matters)}</em></p>`)
     .join("");
 
-  const glossary = (pkg.glossary || []).map((g) => `<li><strong>${esc(g.term)}</strong> — ${esc(g.meaning)}</li>`).join("");
-
   const quiz = (pkg.quiz || [])
     .map(
       (q, i) =>
@@ -150,15 +135,14 @@ export function openPrintView(pkg, { watermark = false } = {}) {
   const flashcards = (pkg.flashcards || []).map((f) => `<li><strong>${esc(f.front)}</strong> — ${esc(f.back)}</li>`).join("");
 
   const practiceTasks = (pkg.practice_tasks || [])
-    .map((t) => `<h3>(${esc(t.difficulty)}) ${esc(t.task)}</h3><p><em>Hint: ${esc(t.hint)}</em></p><p><strong>Solution:</strong> ${esc(t.solution)}</p>`)
+    .map(
+      (t) =>
+        `<h3>(${esc(t.difficulty)}) ${esc(t.task)}</h3><p><em>Hint: ${esc(t.hint)}</em></p><p><strong>Expected answer:</strong> ${esc(t.expected_answer)}</p><p><strong>Solution:</strong> ${esc(t.solution)}</p>`
+    )
     .join("");
 
   const trueFalse = (pkg.true_false_questions || [])
     .map((q, i) => `<p><strong>${i + 1}. ${esc(q.statement)}</strong> — ${q.answer ? "True" : "False"}</p><p><em>${esc(q.explanation)}</em></p>`)
-    .join("");
-
-  const shortAnswer = (pkg.short_answer_questions || [])
-    .map((q, i) => `<p><strong>${i + 1}. ${esc(q.question)}</strong></p><p><em>Expected answer: ${esc(q.expected_answer)}</em></p>`)
     .join("");
 
   const learningPath = [
@@ -186,12 +170,10 @@ export function openPrintView(pkg, { watermark = false } = {}) {
     <p>${esc(pkg.full_lecture_summary)}</p>
     ${section("Chapters", chapters)}
     ${section("Core Concepts", concepts)}
-    ${glossary ? `<h2>Glossary</h2><ul>${glossary}</ul>` : ""}
     ${quiz ? `<h2>Quiz</h2>${quiz}` : ""}
     ${flashcards ? `<h2>Flashcards</h2><ul>${flashcards}</ul>` : ""}
     ${section("Practice Tasks", practiceTasks)}
     ${section("True / False", trueFalse)}
-    ${section("Short Answer", shortAnswer)}
     ${learningPath ? `<h2>Learning Path</h2>${learningPath}` : ""}
     ${watermark ? `<p style="margin-top:40px;padding-top:12px;border-top:1px solid #ddd;color:#999;font-size:12px;">Generated with LectureAI (Free plan) — upgrade to Pro to export without this watermark.</p>` : ""}
     </body></html>`);

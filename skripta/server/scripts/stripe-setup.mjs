@@ -57,7 +57,7 @@ async function findOrCreateProduct() {
   }
   const product = await stripe.products.create({
     name: "LectureAI Pro",
-    description: "Unlimited study packages, larger uploads, unlimited AI Tutor chat, no watermark, priority generation queue.",
+    description: "Unlimited study packages, larger uploads, no watermark, priority generation queue.",
   });
   console.log(`Created product: ${product.id}`);
   return product;

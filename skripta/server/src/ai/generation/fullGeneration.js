@@ -1,8 +1,8 @@
 // Single-call generation path — for small/typical inputs (the chunked path,
 // chunkedGeneration.js, exists for large multi-file/large single-source
 // inputs). UX_AI_OPTIMIZATION_PLAN.md Section 7: quiz/flashcards/practice
-// tasks/true-false/short-answer/glossary are no longer generated at upload
-// time at all — only the TEACHING half (summary/core_concepts/study_notes)
+// tasks/true-false are no longer generated at upload time at all — only the
+// TEACHING half (summary/core_concepts/study_notes)
 // runs here, so a package reaches `status: "completed"` (readable) as soon
 // as that one call finishes. The ASSESSMENT half is generated separately,
 // on demand, the first time the user opens a tab that needs it — see
@@ -58,11 +58,10 @@ async function generateTeachingHalf(input, ctx, images) {
 
 /**
  * Generates and saves-ready-shapes ONLY the teaching half of a study
- * package (summary/core_concepts/study_notes/chatbot_context/etc.) — the
- * assessment half (quiz/flashcards/practice_tasks/true_false/short_answer/
- * glossary/learning_path) is deliberately absent, not a validation
- * failure; see generateAssessmentForPackage for how it gets filled in
- * later, on demand.
+ * package (summary/core_concepts/study_notes/etc.) — the assessment half
+ * (quiz/flashcards/practice_tasks/true_false/learning_path) is deliberately
+ * absent, not a validation failure; see generateAssessmentForPackage for
+ * how it gets filled in later, on demand.
  */
 export async function generateTeachingOnly(input, ctx = {}, images = []) {
   try {
@@ -105,10 +104,12 @@ export async function generateTeachingOnly(input, ctx = {}, images = []) {
  * @param {Array} pkgInput.summary - the package's already-generated summary chapters.
  * @param {string} [pkgInput.video_title]
  * @param {string} [pkgInput.subject]
+ * @param {string} [pkgInput.material_category] - already classified by the teaching call; handed
+ *   to the model directly (see ADAPTIVE_PRACTICE_RULE) instead of re-deriving it a second time.
  * @param {string} pkgInput.transcript - the original raw transcript, for recovery fallback only.
  * @returns {Promise<object>} the assessment-only fields (quiz, flashcards, ...).
  */
-export async function generateAssessmentForPackage({ summary, video_title, subject, transcript }, ctx = {}) {
+export async function generateAssessmentForPackage({ summary, video_title, subject, material_category, transcript }, ctx = {}) {
   if (!Array.isArray(summary) || summary.length === 0) {
     throw Object.assign(new Error("This package has no summary content to generate the assessment from yet."), { userFacing: true });
   }
@@ -118,7 +119,7 @@ export async function generateAssessmentForPackage({ summary, video_title, subje
     const distilledSummary = buildDistilledSummaryText(summary);
     const response = await callAi({
       system: buildAssessmentSynthesisSystemPrompt(),
-      messages: [{ role: "user", text: buildSynthesisUserMessage({ video_title, subject, distilledSummary, counts }) }],
+      messages: [{ role: "user", text: buildSynthesisUserMessage({ video_title, subject, distilledSummary, counts, materialCategory: material_category }) }],
       maxTokens: MAX_OUTPUT_TOKENS.assessment,
       timeoutMs: CALL_TIMEOUT_MS.assessment,
       label: "study package generation (assessment, derived from teaching summary)",

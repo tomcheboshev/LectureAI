@@ -4,7 +4,7 @@ import { validateSections, validateSectionValue } from "./packageValidator.js";
 // A minimal-but-complete counts object matching what suggestedCounts()
 // would produce, sized so a 5-item array is "within range" for every
 // count-scaled section below.
-const counts = { quiz: 5, flashcards: 5, practice: 5, trueFalse: 5, shortAnswer: 5 };
+const counts = { quiz: 5, flashcards: 5, practice: 5, trueFalse: 5 };
 
 function fiveOf(factory) {
   return Array.from({ length: 5 }, (_, i) => factory(i));
@@ -18,8 +18,7 @@ const validQuiz = fiveOf((i) => ({
 }));
 const validFlashcards = fiveOf((i) => ({ front: `Front ${i}`, back: `Back ${i}` }));
 const validTrueFalse = fiveOf((i) => ({ statement: `Statement ${i}`, answer: true, explanation: "Why" }));
-const validShortAnswer = fiveOf((i) => ({ question: `Q${i}`, expected_answer: `A${i}` }));
-const validPractice = fiveOf((i) => ({ task: `Task ${i}`, solution: `Solution ${i}` }));
+const validPractice = fiveOf((i) => ({ task: `Task ${i}`, solution: `Solution ${i}`, expected_answer: `A${i}`, key_terms: [`term${i}`] }));
 const validCoreConcepts = fiveOf((i) => ({ term: `Term${i}`, definition: `Definition ${i}` }));
 
 function fullyValidPackage() {
@@ -30,10 +29,8 @@ function fullyValidPackage() {
     quiz: validQuiz,
     flashcards: validFlashcards,
     true_false_questions: validTrueFalse,
-    short_answer_questions: validShortAnswer,
     practice_tasks: validPractice,
     core_concepts: validCoreConcepts,
-    glossary: [],
   };
 }
 
@@ -51,10 +48,8 @@ describe("validateSections", () => {
     expect(sections.quiz.ok).toBe(true);
     expect(sections.flashcards.ok).toBe(true);
     expect(sections.true_false_questions.ok).toBe(true);
-    expect(sections.short_answer_questions.ok).toBe(true);
     expect(sections.practice_tasks.ok).toBe(true);
     expect(sections.core_concepts.ok).toBe(true);
-    expect(sections.glossary.ok).toBe(true); // legitimately allowed to be empty
   });
 
   // This is the entire point of the soft-validation redesign documented at
@@ -108,14 +103,6 @@ describe("validateSections", () => {
     expect(result.edge_cases_and_limits).toEqual([]);
     expect(result.learning_objectives).toEqual([]);
     expect(result.transcription_corrections).toEqual([]);
-    expect(result.chatbot_context.key_takeaways).toEqual([]);
-  });
-
-  it("falls back chatbot_context.lecture_overview to full_lecture_summary when missing", () => {
-    const pkg = fullyValidPackage();
-    pkg.full_lecture_summary = "A synthesized overview.";
-    const { pkg: result } = validateSections(pkg, counts);
-    expect(result.chatbot_context.lecture_overview).toBe("A synthesized overview.");
   });
 });
 

@@ -100,7 +100,7 @@ const { modalRef } = useModalBehavior(
 const proFeatures = [
   "upgradeModal.features.unlimitedPackages",
   "upgradeModal.features.moreFiles",
-  "upgradeModal.features.unlimitedChat",
+  "upgradeModal.features.biggerUploads",
   "upgradeModal.features.priorityQueue",
   "upgradeModal.features.noWatermark",
 ];

@@ -43,7 +43,7 @@
 import { useRouter } from "vue-router";
 import {
   ArrowRightIcon,
-  BookOpenIcon, AcademicCapIcon, ChatBubbleLeftRightIcon,
+  BookOpenIcon, AcademicCapIcon, MapIcon,
   RectangleStackIcon, ClipboardDocumentCheckIcon, ListBulletIcon,
 } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
@@ -62,7 +62,7 @@ const features = [
   { key: "autoQuiz", icon: ClipboardDocumentCheckIcon, tint: "bg-accent/10", color: "text-accent" },
   { key: "flashcards", icon: RectangleStackIcon, tint: "bg-success/10", color: "text-success" },
   { key: "practiceTasks", icon: ListBulletIcon, tint: "bg-warning/10", color: "text-warning" },
-  { key: "askLecture", icon: ChatBubbleLeftRightIcon, tint: "bg-danger/10", color: "text-danger" },
+  { key: "learningPath", icon: MapIcon, tint: "bg-danger/10", color: "text-danger" },
 ];
 
 const crumbs = [

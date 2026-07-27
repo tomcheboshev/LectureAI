@@ -42,7 +42,6 @@ const VALID_TEACHING = {
   core_concepts: [{ term: "Term", definition: "A definition.", why_it_matters: "It matters because.", related_concepts: [], common_mistakes: "A mistake.", example: "An example.", memory_trick: "" }],
   study_notes: { main_ideas: ["idea"], important_details: ["detail"], formulas_or_rules: [], processes_or_steps: [], comparisons: [], common_misunderstandings: [], exam_focus: ["focus"] },
   transcription_corrections: [],
-  chatbot_context: { lecture_overview: "overview", key_takeaways: ["k"], important_terms: ["t"], rules_formulas_or_methods: [], student_confusion_points: [] },
 };
 
 // withinRange()'s minimum is always >= 2 items regardless of the target
@@ -60,20 +59,12 @@ const VALID_ASSESSMENT = {
     { front: "Front 2", back: "Back 2", category: "definition", prompt_type: "QA", retention_hint: "hint" },
   ],
   practice_tasks: [
-    { task: "Do X.", difficulty: "easy", hint: "Start with Y.", solution: "Full solution.", concepts_used: ["Term"] },
-    { task: "Do Z.", difficulty: "medium", hint: "Start with W.", solution: "Full solution.", concepts_used: ["Term"] },
+    { task: "Do X.", difficulty: "easy", hint: "Start with Y.", expected_answer: "X done via Y.", key_terms: ["Y"], solution: "Full solution.", concepts_used: ["Term"] },
+    { task: "Do Z.", difficulty: "medium", hint: "Start with W.", expected_answer: "Z done via W.", key_terms: ["W"], solution: "Full solution.", concepts_used: ["Term"] },
   ],
   true_false_questions: [
     { statement: "A true statement.", answer: true, explanation: "Because." },
     { statement: "A false statement.", answer: false, explanation: "Because." },
-  ],
-  short_answer_questions: [
-    { question: "Explain X.", expected_answer: "Answer.", grading_hint: "Must mention Y." },
-    { question: "Explain Z.", expected_answer: "Answer.", grading_hint: "Must mention W." },
-  ],
-  glossary: [
-    { term: "Term1", meaning: "Meaning1." },
-    { term: "Term2", meaning: "Meaning2." },
   ],
   learning_objectives: ["objective"],
   prerequisites: [],
@@ -119,19 +110,21 @@ describe("generateTeachingOnly", () => {
 describe("generateAssessmentForPackage", () => {
   it("derives assessment content from the given summary, not a raw transcript", async () => {
     const transcript = "The original raw transcript text that should not appear in the assessment prompt. ".repeat(50);
-    const pkg = await generateAssessmentForPackage({ summary: [VALID_CHAPTER], video_title: "T", subject: "S", transcript });
+    const pkg = await generateAssessmentForPackage({ summary: [VALID_CHAPTER], video_title: "T", subject: "S", material_category: "Programming", transcript });
 
     expect(callAiMock.mock.calls.some(([opts]) => opts.label === "study package generation (assessment, derived from teaching summary)")).toBe(true);
     const assessmentCall = callAiMock.mock.calls.find(([opts]) => opts.label === "study package generation (assessment, derived from teaching summary)");
     expect(assessmentCall[0].messages[0].text).not.toContain(transcript.trim().slice(0, 50));
     expect(assessmentCall[0].messages[0].text).toContain(VALID_CHAPTER.topic_title);
+    // Section 6: the already-known material_category flows into the user
+    // message instead of asking the model to re-derive it from scratch.
+    expect(assessmentCall[0].messages[0].text).toContain("Material category (already determined — do not re-derive): Programming");
 
     expect(pkg.quiz?.length).toBeGreaterThan(0);
     expect(pkg.flashcards?.length).toBeGreaterThan(0);
     // Teaching-owned fields must NOT appear in an assessment-only result —
     // merging this back into an existing document must never be able to
     // clobber the already-saved teaching content with empty defaults.
-    expect(pkg.chatbot_context).toBeUndefined();
     expect(pkg.study_scaffolding).toBeUndefined();
     expect(pkg.summary).toBeUndefined();
   });

@@ -28,8 +28,8 @@ import { estimateTokensFromChars } from "../provider/openrouter.js";
 // close to half, not just the ceiling. `chunk` generates only a handful of
 // summary chapters for one piece of source text; `section` regenerates
 // exactly one section.
-export const MAX_OUTPUT_TOKENS = { teaching: 9000, assessment: 9000, section: 8000, explain: 1536, chat: 2048, image: 2048, chunk: 7000 };
-export const CALL_TIMEOUT_MS = { teaching: 120000, assessment: 120000, section: 90000, explain: 30000, chat: 60000, image: 60000, chunk: 120000 };
+export const MAX_OUTPUT_TOKENS = { teaching: 9000, assessment: 9000, section: 8000, explain: 1536, image: 2048, chunk: 7000 };
+export const CALL_TIMEOUT_MS = { teaching: 120000, assessment: 120000, section: 90000, explain: 30000, image: 60000, chunk: 120000 };
 
 export function isTruncated(response) {
   return response?.finishReason === "length";

@@ -30,7 +30,6 @@ describe("planLimitsForClient", () => {
   it("serializes Infinity to null so it survives JSON.stringify/parse", () => {
     const client = planLimitsForClient("pro");
     expect(client.maxPackages).toBeNull();
-    expect(client.maxChatMessagesPerPackage).toBeNull();
     // Confirm it actually round-trips through JSON (Infinity itself would
     // silently become `null` via JSON.stringify too, but only by accident —
     // this asserts the explicit conversion, not that behavior).
@@ -65,8 +64,8 @@ describe("upgradeError", () => {
   });
 
   it("works with no extra fields", () => {
-    const err = upgradeError("chat_limit", "Limit reached.");
-    expect(err.reason).toBe("chat_limit");
+    const err = upgradeError("some_limit", "Limit reached.");
+    expect(err.reason).toBe("some_limit");
     expect(err.limit).toBeUndefined();
   });
 });

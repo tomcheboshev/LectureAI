@@ -151,10 +151,6 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("settings.maxFileSize") }}</p>
           <p class="font-semibold text-slate-800 dark:text-slate-100">{{ auth.limits.maxFileSizeMB }} MB</p>
         </div>
-        <div class="rounded-xl bg-slate-50 dark:bg-white/5 px-4 py-3">
-          <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("settings.aiTutorMessages") }}</p>
-          <p class="font-semibold text-slate-800 dark:text-slate-100">{{ auth.limits.maxChatMessagesPerPackage ?? "∞" }}</p>
-        </div>
         <div class="rounded-xl bg-slate-50 dark:bg-white/5 px-4 py-3 sm:col-span-2">
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("settings.storageUsed") }}</p>
           <p class="font-semibold text-slate-800 dark:text-slate-100">{{ formatStorage(auth.usage?.storageChars) }}</p>

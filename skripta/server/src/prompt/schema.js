@@ -133,11 +133,19 @@ export const JSON_FIELD = {
     }
   ]`,
 
+  // `expected_answer` + `key_terms` exist specifically so the frontend can
+  // deterministically check a student's typed answer with zero AI calls
+  // (scored key-term matching, see client/src/composables/useAnswerChecking.js)
+  // — the AI's only job is to produce these once at generation time, same as
+  // every other field here. `key_terms` MUST be a short, meaningful subset
+  // of `expected_answer`'s own content, never invented terms absent from it.
   practice_tasks: `"practice_tasks": [
     {
       "task": "String (Applied, algorithmic, or numerical problem extracted or adapted directly from the lecture material)",
       "difficulty": "easy | medium | hard",
       "hint": "String (Scaffolding hint focused on the first step)",
+      "expected_answer": "String (The concise correct answer a student's typed response is checked against — one phrase to a few sentences, not the full derivation)",
+      "key_terms": ["String (3-6 essential terms/phrases that MUST appear, in some form, in a correct answer — used for deterministic scored matching, not shown to the student)"],
       "solution": "String (Complete step-by-step mathematical or structural derivation/implementation, embedding Mermaid code syntax for states if applicable)",
       "concepts_used": ["String"]
     }
@@ -151,18 +159,6 @@ export const JSON_FIELD = {
     }
   ]`,
 
-  short_answer_questions: `"short_answer_questions": [
-    {
-      "question": "String (Requires synthesis or analytical reasoning)",
-      "expected_answer": "String",
-      "grading_hint": "String (Rubric or key keywords that MUST be present for full credit)"
-    }
-  ]`,
-
-  glossary: `"glossary": [
-    { "term": "String", "meaning": "String" }
-  ]`,
-
   learning_path: `"learning_objectives": ["String (Must begin with measurable Bloom's Taxonomy verbs: Design, Analyze, Evaluate, Solve...)"],
   "prerequisites": ["String"],
   "recommended_next_steps": ["String"]`,
@@ -170,15 +166,6 @@ export const JSON_FIELD = {
   transcription_corrections: `"transcription_corrections": [
     { "original": "String (the mis-transcribed word/phrase as it appeared in the source)", "corrected": "String (the corrected technical term you used instead)" }
   ]`,
-
-  chatbot_context: `"chatbot_context": {
-    "lecture_overview": "String",
-    "key_takeaways": ["String", "String", "String"],
-    "important_terms": ["String"],
-    "rules_formulas_or_methods": ["String"],
-    "student_confusion_points": ["String (Where students usually get stuck when solving problems based on this layout)"],
-    "suggested_student_prompts": ["String", "String", "String"]
-  }`,
 };
 
 export const CHUNK_JSON_STRUCTURE = `Return ONLY this JSON object — nothing else, no other top-level keys:
@@ -209,8 +196,7 @@ export const TEACHING_JSON_STRUCTURE_FULL = `Return ONLY this JSON object — no
   ${JSON_FIELD.full_lecture_summary},
   ${JSON_FIELD.core_concepts},
   ${JSON_FIELD.study_notes},
-  ${JSON_FIELD.transcription_corrections},
-  ${JSON_FIELD.chatbot_context}
+  ${JSON_FIELD.transcription_corrections}
 }`;
 
 export const TEACHING_JSON_STRUCTURE_SYNTHESIS = `Return ONLY this JSON object — nothing else, no other top-level keys:
@@ -220,8 +206,7 @@ export const TEACHING_JSON_STRUCTURE_SYNTHESIS = `Return ONLY this JSON object �
   ${JSON_FIELD.edge_cases_and_limits},
   ${JSON_FIELD.full_lecture_summary},
   ${JSON_FIELD.core_concepts},
-  ${JSON_FIELD.study_notes},
-  ${JSON_FIELD.chatbot_context}
+  ${JSON_FIELD.study_notes}
 }`;
 
 export const ASSESSMENT_JSON_STRUCTURE = `Return ONLY this JSON object — nothing else, no other top-level keys:
@@ -230,7 +215,5 @@ export const ASSESSMENT_JSON_STRUCTURE = `Return ONLY this JSON object — nothi
   ${JSON_FIELD.flashcards},
   ${JSON_FIELD.practice_tasks},
   ${JSON_FIELD.true_false_questions},
-  ${JSON_FIELD.short_answer_questions},
-  ${JSON_FIELD.glossary},
   ${JSON_FIELD.learning_path}
 }`;

@@ -2,9 +2,9 @@
 
 Upload lecture material (transcript, YouTube link, or multiple files — PDF/PPTX/DOCX/TXT/MD/SRT/VTT/images)
 → get a complete, subject-adaptive study package: chapter-by-chapter summary, core concepts, study notes, a
-quiz, flashcards, practice tasks, true/false and short-answer questions, a glossary, a learning path, and an
-AI tutor chatbot scoped to that material. Subject-specific widgets (a code playground, exam-prep tooling,
-Mermaid diagrams) are only generated when the material actually warrants them.
+quiz, flashcards, interactive practice tasks (deterministic, zero-AI-call answer checking), true/false
+questions, and a gamified learning path. Subject-specific widgets (a code playground, Mermaid diagrams) are
+only generated when the material actually warrants them.
 
 **Stack:** Vue 3 (Vite, Pinia, Tailwind v4) · Express · MongoDB (Mongoose) · OpenRouter (AI) · Stripe
 (billing) · Resend (email) · JWT + OAuth (Google/GitHub) auth
@@ -14,7 +14,7 @@ skripta/
 ├── server/          Express API — see server/CLAUDE.md for the full architecture breakdown
 │   └── src/
 │       ├── index.js / app.js   bootstrap (index.js) vs. the configured Express app (app.js, importable by tests)
-│       ├── routes/             HTTP layer (auth, oauth, packages, chat, billing, admin/*, ...)
+│       ├── routes/             HTTP layer (auth, oauth, packages, billing, admin/*, ...)
 │       ├── models/             Mongoose schemas (User, StudyPackage, Invoice, AiUsage, ...)
 │       ├── middleware/         auth, adminAuth, csrf, subscription gating
 │       ├── services/           business logic — auth/, billing/, analytics/, admin/
@@ -26,7 +26,7 @@ skripta/
         ├── pages/        Landing, Login/Register/Reset, Dashboard, Upload, StudyPackage (tabbed),
         │                 Settings, Sessions, Support, marketing pages, admin/*
         ├── stores/       auth, billing, theme, locale, toast, upgrade (Pinia)
-        ├── components/   QuizPlayer, FlashcardDeck, ChatPanel, CodeExample, InfoCard, ui/, admin/, marketing/
+        ├── components/   QuizPlayer, FlashcardDeck, LearningPathMap, CodeExample, InfoCard, ui/, admin/, marketing/
         └── locales/      en.js / mk.js (full UI translation; generated study content is always English)
 ```
 
@@ -103,10 +103,10 @@ No client-side test suite or linter exists yet in either project.
 - **Resend is fully wired up** for transactional email (verification, password reset, payment/subscription
   lifecycle notices) — falls back to logging the email content to the console when `RESEND_API_KEY` is
   unset, which is normal and expected for local development.
-- Three plans (free/pro/enterprise) gate package count, files per package, max file size, and AI Tutor
-  messages per package — see `server/src/services/subscription.js`.
-- Every study package, chat thread, quiz attempt, and invoice is ownership-scoped to its owning user —
-  covered by an automated regression test suite (`server/src/routes/*.test.js`).
+- Three plans (free/pro/enterprise) gate package count, files per package, and max file size — see
+  `server/src/services/subscription.js`.
+- Every study package, quiz attempt, and invoice is ownership-scoped to its owning user — covered by an
+  automated regression test suite (`server/src/routes/*.test.js`).
 
 ## How generation works
 
@@ -117,16 +117,20 @@ No client-side test suite or linter exists yet in either project.
 2. Generation is asynchronous: `POST /api/packages/generate|from-youtube|from-files` creates the package
    immediately (`status: "queued"`) and returns 202; a background job (an in-process priority queue — Pro
    jobs run ahead of Free ones) extracts text, calls the AI provider through the provider abstraction
-   (`server/src/ai/provider/`, OpenRouter today), and saves the result, updating `status`/`progress` for the
-   frontend to poll (`GET /api/packages/:id`).
-3. For a typical input, two calls run **in parallel** (TEACHING: summary/concepts/notes; ASSESSMENT:
-   quiz/flashcards/practice) rather than one long serial call. Large multi-file inputs instead go through a
-   chunked path: per-source chapter generation, then a synthesis pass.
+   (`server/src/ai/provider/`, Gemini by default, OpenRouter selectable), and saves the result, updating
+   `status`/`progress` for the frontend to poll (`GET /api/packages/:id`).
+3. Only the TEACHING half (summary/core_concepts/study_notes) generates at upload time — a package is
+   readable as soon as that one call finishes. The ASSESSMENT half (quiz/flashcards/practice tasks/
+   true-false) is generated separately, on demand, the first time the user opens a tab that needs it,
+   derived from the already-generated summary rather than the raw material again
+   (`POST /api/packages/:id/generate-assessment`). Large multi-file inputs instead go through a chunked
+   path: per-source chapter generation, then a teaching-only synthesis pass.
 4. Every AI response is soft-validated per section (a bad section is recorded, never thrown) and
    automatically repaired via a targeted single-section regeneration — a flaky response never costs the
    whole package.
-5. The chat endpoint builds its system prompt from the stored `chatbot_context` — no re-extraction needed at
-   chat time.
+5. Practice-task answer checking is 100% deterministic client-side code (scored key-term matching) — the AI
+   only writes `expected_answer`/`key_terms` once, at generation time; no AI call happens while a student is
+   answering.
 
 ## Notes
 

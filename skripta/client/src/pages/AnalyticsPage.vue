@@ -140,7 +140,7 @@ const activityDays = computed(() => {
     d.setUTCDate(d.getUTCDate() - i);
     const date = d.toISOString().slice(0, 10);
     const entry = byDate.get(date);
-    const count = entry ? entry.quizAttempts + entry.flashcardReviews + entry.packagesGenerated + entry.chatMessages : 0;
+    const count = entry ? entry.quizAttempts + entry.flashcardReviews + entry.packagesGenerated : 0;
     days.push({ date, count });
   }
   return days;
@@ -166,14 +166,12 @@ const activityTrendData = computed(() => {
   const quiz = series("quizAttempts");
   const flashcards = series("flashcardReviews");
   const packages = series("packagesGenerated");
-  const chat = series("chatMessages");
   return {
     labels,
     datasets: [
       { label: t("analytics.activityTrend.quizAttempts"), data: labels.map((d) => quiz[d] || 0), borderColor: "#06b6d4", backgroundColor: "rgba(6,182,212,0.1)", tension: 0.3 },
       { label: t("analytics.activityTrend.flashcardReviews"), data: labels.map((d) => flashcards[d] || 0), borderColor: "#7c3aed", backgroundColor: "rgba(124,58,237,0.1)", tension: 0.3 },
       { label: t("analytics.activityTrend.packagesGenerated"), data: labels.map((d) => packages[d] || 0), borderColor: "#4f46e5", backgroundColor: "rgba(79,70,229,0.1)", tension: 0.3 },
-      { label: t("analytics.activityTrend.chatMessages"), data: labels.map((d) => chat[d] || 0), borderColor: "#22c55e", backgroundColor: "rgba(34,197,94,0.1)", tension: 0.3 },
     ],
   };
 });
@@ -184,7 +182,6 @@ const AI_KIND_COLORS = {
   generate_synthesis: "#818cf8",
   regenerate: "#7c3aed",
   explain: "#06b6d4",
-  chat: "#22c55e",
   image_extract: "#f59e0b",
 };
 const byKindChartOptions = {
