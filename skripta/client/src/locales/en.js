@@ -652,6 +652,7 @@ export default {
   upload: {
     title: "New study package",
     subtitle: "Paste a transcript, drop in a YouTube link, or upload up to 10 files (PDF, PPTX, DOCX, TXT, MD, SRT, VTT, PNG, JPG).",
+    steps: { source: "Source", details: "Details", generate: "Generate" },
     modes: {
       text: "Paste transcript",
       youtube: "YouTube URL",

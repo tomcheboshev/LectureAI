@@ -1,7 +1,23 @@
 <template>
   <div class="max-w-3xl mx-auto px-4 sm:px-6 py-8">
-    <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white">{{ t("upload.title") }}</h1>
-    <p class="text-slate-500 dark:text-slate-400 mt-1 mb-6">{{ t("upload.subtitle") }}</p>
+    <PageHeader :title="t('upload.title')" :subtitle="t('upload.subtitle')" />
+
+    <ol class="flex items-center gap-2 mb-6 text-xs font-mono text-slate-400" aria-hidden="true">
+      <li class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px]" :class="mode ? 'bg-primary' : 'bg-slate-300'">1</span>
+        {{ t("upload.steps.source") }}
+      </li>
+      <li class="w-6 h-px bg-slate-200 dark:bg-border-dark"></li>
+      <li class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px]" :class="canSubmit ? 'bg-primary' : 'bg-slate-300'">2</span>
+        {{ t("upload.steps.details") }}
+      </li>
+      <li class="w-6 h-px bg-slate-200 dark:bg-border-dark"></li>
+      <li class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px]" :class="generating ? 'bg-primary' : 'bg-slate-300'">3</span>
+        {{ t("upload.steps.generate") }}
+      </li>
+    </ol>
 
     <div class="inline-flex rounded-xl border border-slate-200 dark:border-border-dark p-1 mb-6 bg-slate-100 dark:bg-white/5">
       <button
@@ -72,8 +88,8 @@
         </div>
 
         <label
-          class="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center cursor-pointer transition"
-          :class="[dragging ? 'border-primary bg-primary/5' : 'border-slate-200 dark:border-border-dark hover:border-slate-300', selectedFiles.length >= maxFiles ? 'opacity-50 pointer-events-none' : '']"
+          class="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center cursor-pointer transition-all"
+          :class="[dragging ? 'border-primary bg-primary/5 scale-[1.01] shadow-glow' : 'border-slate-200 dark:border-border-dark hover:border-slate-300', selectedFiles.length >= maxFiles ? 'opacity-50 pointer-events-none' : '']"
           @dragover.prevent="dragging = true"
           @dragleave.prevent="dragging = false"
           @drop.prevent="onFileDrop"
@@ -165,6 +181,7 @@ import { api } from "../services/api.js";
 import { reportApiError } from "../composables/useApiError.js";
 import { useAuthStore } from "../stores/auth.js";
 import { useI18n } from "../composables/useI18n.js";
+import PageHeader from "../components/ui/PageHeader.vue";
 
 const router = useRouter();
 const auth = useAuthStore();
