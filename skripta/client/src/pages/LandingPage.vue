@@ -10,15 +10,17 @@
 
     <main>
     <!-- Hero -->
-    <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center">
-      <div class="absolute inset-x-0 -top-20 -z-10 flex justify-center blur-3xl opacity-40 dark:opacity-25">
-        <div class="w-[640px] h-[420px] bg-gradient-to-tr from-primary via-secondary to-accent rounded-full"></div>
+    <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center overflow-hidden">
+      <div class="mesh-gradient-bg" aria-hidden="true">
+        <span class="blob-1"></span>
+        <span class="blob-2"></span>
+        <span class="blob-3"></span>
       </div>
 
       <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary dark:text-indigo-300 text-xs font-semibold px-3 py-1 mb-6 animate-fade-up">
         <SparklesIcon class="w-3.5 h-3.5" /> {{ t("landing.hero.badge") }}
       </span>
-      <h1 class="font-display font-extrabold text-4xl sm:text-6xl leading-[1.05] tracking-tight mb-6 animate-fade-up" style="animation-delay:.05s">
+      <h1 class="font-display font-extrabold text-4xl sm:text-display-2xl leading-[1.05] tracking-tight mb-6 animate-fade-up" style="animation-delay:.05s">
         {{ t("landing.hero.titleLine1") }}
         <span class="bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent">{{ t("landing.hero.titleHighlight") }}</span>
       </h1>
@@ -53,7 +55,7 @@
     </section>
 
     <!-- Features -->
-    <section id="features" class="max-w-6xl mx-auto px-6 py-20">
+    <section id="features" class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
       <div class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.features.heading") }}</h2>
         <p class="text-slate-500 dark:text-slate-400 max-w-xl mx-auto">{{ t("landing.features.subheading") }}</p>
@@ -70,7 +72,7 @@
     </section>
 
     <!-- How it works -->
-    <section id="how-it-works" class="max-w-5xl mx-auto px-6 py-20">
+    <section id="how-it-works" class="max-w-5xl mx-auto px-6 py-24 sm:py-32">
       <div class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.howItWorks.heading") }}</h2>
         <p class="text-slate-500 dark:text-slate-400">{{ t("landing.howItWorks.subheading") }}</p>
@@ -87,7 +89,7 @@
     </section>
 
     <!-- Testimonials -->
-    <section class="max-w-6xl mx-auto px-6 py-20">
+    <section class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
       <div class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.testimonials.heading") }}</h2>
       </div>
@@ -106,7 +108,7 @@
     </section>
 
     <!-- FAQ -->
-    <section id="faq" class="max-w-3xl mx-auto px-6 py-20">
+    <section id="faq" class="max-w-3xl mx-auto px-6 py-24 sm:py-32">
       <h2 class="font-display font-bold text-3xl sm:text-4xl mb-10 text-center">{{ t("landing.faq.heading") }}</h2>
       <div class="flex flex-col gap-3">
         <details v-for="f in faq" :key="f.key" class="group rounded-xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-border-dark p-5 open:shadow-md transition">
