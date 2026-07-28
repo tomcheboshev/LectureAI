@@ -128,7 +128,13 @@ const StructuredLectureSchema = new Schema(
     contentHash: { type: String, required: true },
     sourceType: {
       type: String,
-      enum: ["pdf", "docx", "pptx", "txt", "md", "srt", "vtt", "youtube", "mixed"],
+      // "image" was missing from this enum in the original plan — caught in
+      // the final whole-branch review: extractFileText() returns
+      // file_type: "image" for single PNG/JPG uploads (routes/packages.js),
+      // which flows straight into StudyPackage's existing supported source
+      // types. Without it here, a single-image upload's StructuredLecture.create()
+      // threw a ValidationError with no fallback, breaking a previously-working upload.
+      enum: ["pdf", "docx", "pptx", "image", "txt", "md", "srt", "vtt", "youtube", "mixed"],
       required: true,
     },
     chapters: { type: [ChapterSchema], default: [] },
