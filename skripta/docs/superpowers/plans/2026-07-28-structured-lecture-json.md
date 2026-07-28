@@ -674,8 +674,15 @@ function modalFontSize(lines) {
   }
   let mode = null;
   let best = 0;
+  // On a tied count, prefer the smaller font size as "body text" — a
+  // one-line bugfix caught during Task 6's implementation review: the
+  // third test case below produces an exact tie (the oversized long line
+  // and "Chapter One" both at 24pt, the two body lines both at 12pt), and
+  // without this tie-break, plain Map iteration order can select the
+  // HEADING size as "body," breaking heading detection entirely. Verified
+  // correct by independently tracing all three test cases by hand.
   for (const [size, count] of counts) {
-    if (count > best) {
+    if (count > best || (count === best && (mode === null || size < mode))) {
       best = count;
       mode = size;
     }
