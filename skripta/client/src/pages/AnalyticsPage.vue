@@ -1,9 +1,6 @@
 <template>
   <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-    <div class="mb-8">
-      <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white">{{ t("analytics.title") }}</h1>
-      <p class="text-slate-500 dark:text-slate-400 mt-1">{{ t("analytics.subtitle") }}</p>
-    </div>
+    <PageHeader :title="t('analytics.title')" :subtitle="t('analytics.subtitle')" />
 
     <div v-if="loading" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div v-for="i in 4" :key="i" class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 h-24">
@@ -55,7 +52,8 @@
 
       <!-- Activity strip -->
       <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-6">
-        <h3 class="font-display font-bold mb-3">{{ t("analytics.activity.title") }}</h3>
+        <h3 class="font-display font-bold mb-1">{{ t("analytics.activity.title") }}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">{{ t("analytics.explanations.activity") }}</p>
         <div class="flex flex-wrap gap-1">
           <span
             v-for="day in activityDays"
@@ -69,13 +67,15 @@
 
       <!-- Activity trend chart -->
       <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-6">
-        <h3 class="font-display font-bold mb-4">{{ t("analytics.activityTrend.title") }}</h3>
+        <h3 class="font-display font-bold mb-1">{{ t("analytics.activityTrend.title") }}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">{{ t("analytics.explanations.activityTrend") }}</p>
         <ChartCanvas v-if="activityTrendData" type="line" :data="activityTrendData" :options="trendChartOptions" />
       </div>
 
       <!-- AI usage -->
       <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-5">
-        <h3 class="font-display font-bold mb-3">{{ t("analytics.aiUsage.title") }}</h3>
+        <h3 class="font-display font-bold mb-1">{{ t("analytics.aiUsage.title") }}</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">{{ t("analytics.explanations.aiUsage") }}</p>
         <div class="grid sm:grid-cols-3 gap-4 mb-2">
           <div>
             <p class="text-xs text-slate-500 dark:text-slate-400">{{ t("analytics.aiUsage.totalCalls") }}</p>
@@ -112,6 +112,7 @@ import { useI18n } from "../composables/useI18n.js";
 import StatsCard from "../components/StatsCard.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import ChartCanvas from "../components/admin/ChartCanvas.vue";
+import PageHeader from "../components/ui/PageHeader.vue";
 
 const { t } = useI18n();
 const loading = ref(true);
@@ -177,12 +178,12 @@ const activityTrendData = computed(() => {
 });
 
 const AI_KIND_COLORS = {
-  generate: "#4f46e5",
-  generate_chunk: "#6366f1",
-  generate_synthesis: "#818cf8",
-  regenerate: "#7c3aed",
-  explain: "#06b6d4",
-  image_extract: "#f59e0b",
+  generate: "#4f46e5",       // --color-primary
+  generate_chunk: "#7c3aed", // --color-secondary
+  generate_synthesis: "#06b6d4", // --color-accent
+  regenerate: "#a5b4fc",     // primary, lightened
+  explain: "#22c55e",        // --color-success
+  image_extract: "#f59e0b",  // --color-warning
 };
 const byKindChartOptions = {
   plugins: { legend: { display: false } },

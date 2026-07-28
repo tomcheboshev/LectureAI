@@ -473,6 +473,11 @@ export default {
       flashcardReviews: "Flashcard reviews",
       packagesGenerated: "Packages generated",
     },
+    explanations: {
+      activity: "Every day you've reviewed a flashcard, taken a quiz, or generated a package — darker squares mean more activity.",
+      activityTrend: "The same 90 days broken out by activity type, so you can see what's actually driving your streak.",
+      aiUsage: "How much AI generation you've used — useful context if you're near a plan limit, not a bill.",
+    },
     aiUsage: {
       title: "AI usage",
       totalCalls: "Total AI calls",
