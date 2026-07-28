@@ -55,6 +55,13 @@ const StudyPackageSchema = new Schema(
     },
     assessmentError: String,
 
+    // Set once structure detection (Tasks 4-9) has run for this package's
+    // input — null for packages created before this sub-project existed, or
+    // for a package whose structure-detection step itself failed in a way
+    // that couldn't even produce the safe single-block fallback (never
+    // blocks package generation either way — see services/structuredLecture.js).
+    structuredLectureId: { type: Schema.Types.ObjectId, ref: "StructuredLecture", default: null },
+
     metadata: {
       video_title: { type: String, default: "Generating…", index: true },
       subject: { type: String, index: true },
