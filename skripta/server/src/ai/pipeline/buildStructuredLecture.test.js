@@ -70,6 +70,18 @@ describe("buildStructuredLecture", () => {
     expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
   });
 
+  it("uses the full AI path directly for a single-image upload (no layout extractor exists for image)", async () => {
+    detectStructureAndClassify.mockResolvedValue({ chapters: [], keywords: [] });
+    await buildStructuredLecture(
+      { owner: "u1", cleanedText: "OCR'd text.", sourceType: "image", fileBuffer: null, isSingleFile: true },
+      { ownerId: "u1" }
+    );
+    expect(extractDocxStructure).not.toHaveBeenCalled();
+    expect(extractPptxStructure).not.toHaveBeenCalled();
+    expect(extractPdfStructure).not.toHaveBeenCalled();
+    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
+  });
+
   it("falls back to a single unstructured block when the AI call throws, never rejecting", async () => {
     detectStructureAndClassify.mockRejectedValue(new Error("AI timed out"));
     const doc = await buildStructuredLecture({ owner: "u1", cleanedText: "Some text.", sourceType: "txt", fileBuffer: null, isSingleFile: true }, { ownerId: "u1" });

@@ -62,7 +62,7 @@ const StructuredLectureSchema = new Schema(
     contentHash: { type: String, required: true },
     sourceType: {
       type: String,
-      enum: ["pdf", "docx", "pptx", "txt", "md", "srt", "vtt", "youtube", "mixed"],
+      enum: ["pdf", "docx", "pptx", "image", "txt", "md", "srt", "vtt", "youtube", "mixed"],
       required: true,
     },
     chapters: { type: [ChapterSchema], default: [] },
