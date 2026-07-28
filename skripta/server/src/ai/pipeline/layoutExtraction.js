@@ -50,3 +50,41 @@ export async function extractDocxStructure(buffer) {
   const sections = sectionsFromHeadingHtml(html);
   return sections.length > 0 ? sections : null;
 }
+
+import { parseOffice } from "officeparser";
+
+// officeparser's PowerPointParser.js already distinguishes a slide's title
+// placeholder from its body text at parse time — extractShapeNodes() there
+// checks p:nvSpPr > p:nvPr > p:ph[@type="title"|"ctrTitle"] and emits
+// {type:'heading', metadata:{level:1}} instead of {type:'paragraph'} for
+// exactly that shape (confirmed by reading that file directly). This
+// function just walks the AST officeparser already built — it does not
+// re-parse the PPTX XML itself.
+export function sectionsFromPptxAst(ast) {
+  const sections = [];
+  for (const slide of ast.content || []) {
+    if (slide.type !== "slide") continue;
+    let title = null;
+    const bodyParts = [];
+    for (const node of slide.children || []) {
+      const text = (node.text || "").trim();
+      if (!text) continue;
+      if (node.type === "heading" && title === null) {
+        title = text;
+      } else {
+        bodyParts.push(text);
+      }
+    }
+    const text = bodyParts.join(" ");
+    if (title !== null || text) {
+      sections.push({ title, order: sections.length, text });
+    }
+  }
+  return sections;
+}
+
+export async function extractPptxStructure(buffer) {
+  const ast = await parseOffice(buffer);
+  const sections = sectionsFromPptxAst(ast);
+  return sections.length > 0 ? sections : null;
+}

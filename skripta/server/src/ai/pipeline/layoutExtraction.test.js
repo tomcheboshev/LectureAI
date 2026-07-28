@@ -29,3 +29,52 @@ describe("sectionsFromHeadingHtml", () => {
     expect(sections[0].text).toBe("Line one. Item A Item B");
   });
 });
+
+import { sectionsFromPptxAst } from "./layoutExtraction.js";
+
+describe("sectionsFromPptxAst", () => {
+  it("uses each slide's title-placeholder heading as the section title", () => {
+    // Matches officeparser's actual AST shape (verified by reading
+    // node_modules/officeparser/dist/parsers/PowerPointParser.js directly):
+    // one 'slide' node per slide with metadata.slideNumber, each with
+    // children where a title placeholder becomes {type:'heading', text}
+    // and body text becomes {type:'paragraph'|'list', text}.
+    const ast = {
+      content: [
+        {
+          type: "slide",
+          metadata: { slideNumber: 1 },
+          children: [
+            { type: "heading", text: "Welcome", metadata: { level: 1 } },
+            { type: "paragraph", text: "This course covers algorithms." },
+          ],
+        },
+        {
+          type: "slide",
+          metadata: { slideNumber: 2 },
+          children: [
+            { type: "heading", text: "Big O Notation", metadata: { level: 1 } },
+            { type: "list", text: "O(1)" },
+            { type: "list", text: "O(n)" },
+          ],
+        },
+      ],
+    };
+    expect(sectionsFromPptxAst(ast)).toEqual([
+      { title: "Welcome", order: 0, text: "This course covers algorithms." },
+      { title: "Big O Notation", order: 1, text: "O(1) O(n)" },
+    ]);
+  });
+
+  it("uses a null title for a slide with no title placeholder", () => {
+    const ast = {
+      content: [{ type: "slide", metadata: { slideNumber: 1 }, children: [{ type: "paragraph", text: "No title here." }] }],
+    };
+    expect(sectionsFromPptxAst(ast)).toEqual([{ title: null, order: 0, text: "No title here." }]);
+  });
+
+  it("returns an empty array when no slide has any text", () => {
+    const ast = { content: [{ type: "slide", metadata: { slideNumber: 1 }, children: [] }] };
+    expect(sectionsFromPptxAst(ast)).toEqual([]);
+  });
+});
