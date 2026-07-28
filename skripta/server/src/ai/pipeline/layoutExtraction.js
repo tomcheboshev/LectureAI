@@ -1,4 +1,5 @@
 import mammoth from "mammoth";
+import { parseOffice } from "officeparser";
 
 // mammoth's default style map (node_modules/mammoth/lib/options-reader.js's
 // _defaultStyleMap) already maps Word's built-in "Heading 1"..."Heading 6"
@@ -50,8 +51,6 @@ export async function extractDocxStructure(buffer) {
   const sections = sectionsFromHeadingHtml(html);
   return sections.length > 0 ? sections : null;
 }
-
-import { parseOffice } from "officeparser";
 
 // officeparser's PowerPointParser.js already distinguishes a slide's title
 // placeholder from its body text at parse time — extractShapeNodes() there

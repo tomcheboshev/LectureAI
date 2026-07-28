@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { extractDocxStructure } from "./layoutExtraction.js";
+import {
+  extractDocxStructure,
+  sectionsFromHeadingHtml,
+  sectionsFromPptxAst,
+} from "./layoutExtraction.js";
 
 // Minimal valid DOCX built by hand isn't practical inline — this test uses
 // mammoth directly against a tiny in-memory buffer produced by mammoth's
@@ -7,7 +11,6 @@ import { extractDocxStructure } from "./layoutExtraction.js";
 // test fixtures. Testing the pure-function half instead: the HTML-to-
 // sections parser, exported separately so it's testable without a real
 // .docx buffer.
-import { sectionsFromHeadingHtml } from "./layoutExtraction.js";
 
 describe("sectionsFromHeadingHtml", () => {
   it("splits HTML into sections at h1/h2 boundaries, using heading text as titles", () => {
@@ -29,8 +32,6 @@ describe("sectionsFromHeadingHtml", () => {
     expect(sections[0].text).toBe("Line one. Item A Item B");
   });
 });
-
-import { sectionsFromPptxAst } from "./layoutExtraction.js";
 
 describe("sectionsFromPptxAst", () => {
   it("uses each slide's title-placeholder heading as the section title", () => {
