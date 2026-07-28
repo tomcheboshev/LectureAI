@@ -1,5 +1,6 @@
 import mammoth from "mammoth";
 import { parseOffice } from "officeparser";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // mammoth's default style map (node_modules/mammoth/lib/options-reader.js's
 // _defaultStyleMap) already maps Word's built-in "Heading 1"..."Heading 6"
@@ -86,4 +87,89 @@ export async function extractPptxStructure(buffer) {
   const ast = await parseOffice(buffer);
   const sections = sectionsFromPptxAst(ast);
   return sections.length > 0 ? sections : null;
+}
+
+const HEADING_MAX_CHARS = 120;
+const HEADING_SIZE_RATIO = 1.3;
+
+function modalFontSize(lines) {
+  const counts = new Map();
+  for (const line of lines) {
+    counts.set(line.fontSize, (counts.get(line.fontSize) || 0) + 1);
+  }
+  let mode = null;
+  let best = 0;
+  for (const [size, count] of counts) {
+    if (count > best || (count === best && (mode === null || size < mode))) {
+      best = count;
+      mode = size;
+    }
+  }
+  return mode;
+}
+
+// `pages` is [{pageNumber, items}] where each item is a raw pdfjs-dist
+// TextItem ({str, transform, fontName, ...}) — grouped into "lines" here by
+// rounding the item's y-position (transform[5]) to the nearest integer,
+// since pdfjs emits one item per text run, not per visual line, and runs on
+// the same line share (approximately) the same y.
+export function sectionsFromPdfTextItems(pages) {
+  const lines = [];
+  for (const page of pages) {
+    const byY = new Map();
+    for (const it of page.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const y = Math.round(it.transform[5]);
+      const fontSize = Math.round(Math.abs(it.transform[0]));
+      const key = `${page.pageNumber}:${y}`;
+      if (!byY.has(key)) byY.set(key, { pageNumber: page.pageNumber, y, fontSize, parts: [] });
+      byY.get(key).parts.push(it.str);
+    }
+    for (const line of byY.values()) {
+      lines.push({ pageNumber: line.pageNumber, y: line.y, fontSize: line.fontSize, text: line.parts.join("").trim() });
+    }
+  }
+  // Reading order: page number ascending, y descending (PDF's coordinate
+  // origin is bottom-left, so a larger y is higher up the page / earlier).
+  lines.sort((a, b) => a.pageNumber - b.pageNumber || b.y - a.y);
+
+  const bodySize = modalFontSize(lines);
+  if (bodySize === null) return [];
+
+  const isHeading = (line) => line.fontSize >= bodySize * HEADING_SIZE_RATIO && line.text.length <= HEADING_MAX_CHARS;
+  if (!lines.some(isHeading)) return [];
+
+  const sections = [];
+  let current = null;
+  for (const line of lines) {
+    if (isHeading(line)) {
+      current = { title: line.text, order: sections.length, textParts: [] };
+      sections.push(current);
+    } else {
+      if (!current) {
+        current = { title: null, order: sections.length, textParts: [] };
+        sections.push(current);
+      }
+      current.textParts.push(line.text);
+    }
+  }
+  return sections.map(({ title, order, textParts }) => ({ title, order, text: textParts.join(" ") }));
+}
+
+export async function extractPdfStructure(buffer) {
+  const doc = await getDocument({ data: new Uint8Array(buffer), useSystemFonts: true, disableFontFace: true }).promise;
+  try {
+    const pages = [];
+    const pageCount = Math.min(doc.numPages, 60); // matches extract.js's own MAX_PAGES guard for the same reason
+    for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+      const page = await doc.getPage(pageNum);
+      const content = await page.getTextContent();
+      pages.push({ pageNumber: pageNum, items: content.items });
+      page.cleanup();
+    }
+    const sections = sectionsFromPdfTextItems(pages);
+    return sections.length > 0 ? sections : null;
+  } finally {
+    await doc.destroy();
+  }
 }

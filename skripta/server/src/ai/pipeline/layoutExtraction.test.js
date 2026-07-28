@@ -3,6 +3,7 @@ import {
   extractDocxStructure,
   sectionsFromHeadingHtml,
   sectionsFromPptxAst,
+  sectionsFromPdfTextItems,
 } from "./layoutExtraction.js";
 
 // Minimal valid DOCX built by hand isn't practical inline — this test uses
@@ -77,5 +78,47 @@ describe("sectionsFromPptxAst", () => {
   it("returns an empty array when no slide has any text", () => {
     const ast = { content: [{ type: "slide", metadata: { slideNumber: 1 }, children: [] }] };
     expect(sectionsFromPptxAst(ast)).toEqual([]);
+  });
+});
+
+describe("sectionsFromPdfTextItems", () => {
+  // transform[0] is the horizontal scale component pdfjs-dist's TextItem
+  // exposes — confirmed against node_modules/pdfjs-dist/types/src/display/api.d.ts's
+  // TextItem type (str, transform, width, height, fontName) directly rather
+  // than assumed. A larger transform[0] means a larger rendered font size.
+  const item = (str, fontSize, y = 700) => ({ str, transform: [fontSize, 0, 0, fontSize, 50, y], fontName: "F1" });
+
+  it("treats a line at least 1.3x the body font size as a heading boundary", () => {
+    const items = [
+      // page 1: one large heading line, then two body-size lines
+      item("Chapter One", 24, 700),
+      item("This is the first body line.", 12, 680),
+      item("This is the second body line.", 12, 660),
+      // a second heading + body line establishes 12 as the modal body size
+      item("Chapter Two", 24, 400),
+      item("More body text here.", 12, 380),
+    ];
+    const sections = sectionsFromPdfTextItems([{ pageNumber: 1, items }]);
+    expect(sections).toEqual([
+      { title: "Chapter One", order: 0, text: "This is the first body line. This is the second body line." },
+      { title: "Chapter Two", order: 1, text: "More body text here." },
+    ]);
+  });
+
+  it("returns an empty array when every line is the same font size (no heading signal)", () => {
+    const items = [item("Just body text.", 12, 700), item("More body text.", 12, 680)];
+    expect(sectionsFromPdfTextItems([{ pageNumber: 1, items }])).toEqual([]);
+  });
+
+  it("does not treat an oversized long line as a heading (likely a body paragraph in a large base font)", () => {
+    const longLine = "A".repeat(150);
+    const items = [item(longLine, 24, 700), item("Body text.", 12, 680), item("Chapter One", 24, 400), item("Real body.", 12, 380)];
+    const sections = sectionsFromPdfTextItems([{ pageNumber: 1, items }]);
+    // The long oversized line is folded into the first (untitled) section's
+    // text rather than treated as a heading — only "Chapter One" (short)
+    // becomes a real section boundary.
+    expect(sections[0].title).toBeNull();
+    expect(sections[0].text).toContain(longLine);
+    expect(sections[1]).toEqual({ title: "Chapter One", order: 1, text: "Real body." });
   });
 });
