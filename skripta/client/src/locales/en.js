@@ -503,6 +503,7 @@ export default {
     profile: "Profile",
     profileDescription: "Your name and email address.",
     verified: "Verified",
+    unverified: "Unverified",
     verify: "Verify",
     resendCooldown: "Resend in {seconds}s",
     sending: "Sending…",

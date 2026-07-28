@@ -1,7 +1,6 @@
 <template>
   <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8">
-    <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white mb-1">{{ t("nav.settings") }}</h1>
-    <p class="text-slate-500 dark:text-slate-400 mb-8">{{ t("settings.pageSubtitle") }}</p>
+    <PageHeader :title="t('nav.settings')" :subtitle="t('settings.pageSubtitle')" />
 
     <!-- Profile -->
     <section class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-5">
@@ -10,7 +9,7 @@
 
       <div class="flex items-center gap-4 mb-5">
         <span class="relative inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary font-display font-bold text-xl overflow-hidden shrink-0">
-          <img v-if="auth.user?.pictureUrl" :src="auth.user.pictureUrl" alt="" class="w-full h-full object-cover" />
+          <img v-if="auth.user?.pictureUrl && !avatarLoadFailed" :src="auth.user.pictureUrl" alt="" class="w-full h-full object-cover" @error="avatarLoadFailed = true" />
           <span v-else>{{ avatarInitials }}</span>
         </span>
         <div>
@@ -38,10 +37,10 @@
           <label for="settings-email" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">{{ t("common.email") }}</label>
           <div class="flex items-center gap-2">
             <input id="settings-email" :value="auth.user?.email" disabled class="input-field opacity-60 cursor-not-allowed" />
-            <span v-if="auth.user?.emailVerified" class="badge badge-success shrink-0">{{ t("settings.verified") }}</span>
-            <button v-else type="button" :disabled="resending || resendCooldown > 0" class="badge badge-warning shrink-0 hover:bg-warning/20 disabled:opacity-40 transition" @click="resendVerification">
-              {{ resending ? t("settings.sending") : resendCooldown > 0 ? t("settings.resendCooldown", { seconds: resendCooldown }) : t("settings.verify") }}
-            </button>
+            <StatusBadge v-if="auth.user?.emailVerified" variant="success" :label="t('settings.verified')" />
+            <StatusBadge v-else variant="pending" :label="resending ? t('settings.sending') : resendCooldown > 0 ? t('settings.resendCooldown', { seconds: resendCooldown }) : t('settings.unverified')">
+              <button v-if="!resending && resendCooldown === 0" type="button" class="ml-1 underline hover:no-underline" @click="resendVerification">{{ t("settings.verify") }}</button>
+            </StatusBadge>
           </div>
         </div>
         <button :disabled="savingProfile" class="self-start inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-40 transition">
@@ -241,6 +240,8 @@
 import { reactive, ref, computed, onMounted, onUnmounted } from "vue";
 import { useRouter, RouterLink } from "vue-router";
 import { SparklesIcon, TrashIcon, ArrowPathIcon } from "@heroicons/vue/24/outline";
+import PageHeader from "../components/ui/PageHeader.vue";
+import StatusBadge from "../components/ui/StatusBadge.vue";
 import { useAuthStore } from "../stores/auth.js";
 import { useBillingStore } from "../stores/billing.js";
 import { useUpgradeStore } from "../stores/upgrade.js";
@@ -275,6 +276,7 @@ async function saveProfile() {
 const avatarInitials = computed(() => `${auth.user?.firstName?.[0] || ""}${auth.user?.lastName?.[0] || ""}`.toUpperCase() || "?");
 const avatarInput = ref(null);
 const uploadingAvatar = ref(false);
+const avatarLoadFailed = ref(false);
 async function onAvatarSelected(e) {
   const file = e.target.files?.[0];
   e.target.value = ""; // allows re-selecting the same file later
@@ -282,6 +284,7 @@ async function onAvatarSelected(e) {
   uploadingAvatar.value = true;
   try {
     await auth.uploadAvatar(file);
+    avatarLoadFailed.value = false;
     toast.success(t("settings.avatar.uploaded"));
   } catch (err) {
     reportApiError(err);
