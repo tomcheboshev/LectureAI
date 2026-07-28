@@ -1,0 +1,17 @@
+Introduction to Photosynthesis
+
+Photosynthesis is the process by which green plants, algae, and some bacteria convert light energy,
+usually from the sun, into chemical energy stored in glucose. The overall reaction combines carbon
+dioxide and water, using light energy captured by chlorophyll, to produce glucose and oxygen.
+
+The process happens in two main stages: the light-dependent reactions, which take place in the
+thylakoid membranes of the chloroplast and produce ATP and NADPH, and the light-independent
+reactions (the Calvin cycle), which take place in the stroma and use that ATP and NADPH to fix
+carbon dioxide into glucose.
+
+Chlorophyll absorbs mostly red and blue light and reflects green light, which is why most plants
+appear green. Factors that affect the rate of photosynthesis include light intensity, carbon
+dioxide concentration, and temperature — each can become a limiting factor depending on conditions.
+
+Photosynthesis is essential to almost all life on Earth: it is the primary source of atmospheric
+oxygen and the entry point for energy into most food chains.

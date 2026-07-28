@@ -4,6 +4,7 @@
 // — nothing else needs to change when credentials are added or removed.
 export async function sendMail({ to, subject, text, html }) {
   const apiKey = process.env.RESEND_API_KEY;
+  console.log("RESEND_API_KEY:", !!process.env.RESEND_API_KEY);
   if (!apiKey) {
     console.log(`\n[dev-email] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return;
