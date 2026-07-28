@@ -46,6 +46,21 @@ describe("buildStructuredLecture", () => {
     expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "ai" }));
   });
 
+  it("falls through to the full AI path when the layout extractor throws (corrupted file buffer), never rejecting", async () => {
+    extractDocxStructure.mockRejectedValue(new Error("mammoth: corrupted zip"));
+    detectStructureAndClassify.mockResolvedValue({ chapters: [{ title: "Whole doc", sections: [] }], keywords: [] });
+
+    const doc = await buildStructuredLecture(
+      { owner: "u1", cleanedText: "Some text.", sourceType: "docx", fileBuffer: Buffer.from("x"), isSingleFile: true },
+      { ownerId: "u1" }
+    );
+
+    expect(extractDocxStructure).toHaveBeenCalled();
+    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
+    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "ai" }));
+    expect(doc._id).toBe("sl1");
+  });
+
   it("uses the full AI path directly for plain text input (no layout extractor exists for txt)", async () => {
     detectStructureAndClassify.mockResolvedValue({ chapters: [], keywords: [] });
     await buildStructuredLecture({ owner: "u1", cleanedText: "Plain text.", sourceType: "txt", fileBuffer: null, isSingleFile: true }, { ownerId: "u1" });

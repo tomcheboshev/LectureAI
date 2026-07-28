@@ -76,7 +76,18 @@ export async function buildStructuredLecture({ owner, cleanedText, sourceType, f
   // layouts for a multi-file upload is out of scope for this sub-project).
   const layoutExtractor = isSingleFile ? LAYOUT_EXTRACTORS[sourceType] : null;
   if (layoutExtractor && fileBuffer) {
-    knownSections = await layoutExtractor(fileBuffer);
+    // The extractors have no internal error handling, and a corrupted/malformed
+    // single-file buffer can make mammoth/officeparser/pdfjs-dist throw. Treat a
+    // thrown error exactly like a null return (no usable layout signal) so it
+    // falls through to the full AI-mode call below instead of propagating out of
+    // this function — same "never blocks upload" reasoning as the AI-call
+    // fallback further down.
+    try {
+      knownSections = await layoutExtractor(fileBuffer);
+    } catch (err) {
+      console.warn(`[structure] layout extraction failed, falling back to full AI detection: ${err.message}`);
+      knownSections = null;
+    }
     if (knownSections) detectionMethod = "layout";
   }
 
