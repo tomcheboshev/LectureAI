@@ -1279,7 +1279,7 @@ git commit -m "feat: add StructuredLecture assembly orchestrator with layout/AI/
 At the top of `server/src/routes/packages.js`, add (near the existing `ai/pipeline` imports):
 
 ```js
-import { findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
+import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
 import { buildStructuredLecture } from "../ai/pipeline/buildStructuredLecture.js";
 ```
 
@@ -1293,10 +1293,10 @@ Add this function near `generateFromExtractedSources` (it's shared by all three 
 // down to identical text dedup even from different source bytes; see
 // services/structuredLecture.js). Returns { cloned: true } if an identical
 // upload by this owner already has a completed sibling package (the caller
-// must then copy that clone's content onto `id` and finish early, instead
-// of proceeding to generation) — or { cloned: false, structuredLectureId }
-// once a fresh StructuredLecture has been built and should be attached to
-// this package before generation continues as normal.
+// must then return early instead of proceeding to generation) — or
+// { cloned: false } once a fresh StructuredLecture has been built and
+// attached to this package (via structuredLectureId) so generation
+// continues as normal.
 //
 // A dedup match reuses the SIBLING's StructuredLecture (no rebuild needed)
 // but still creates a genuinely new StudyPackage document for THIS request
@@ -1305,8 +1305,8 @@ Add this function near `generateFromExtractedSources` (it's shared by all three 
 // how /duplicate already behaves, rather than silently redirecting one
 // upload into the other's existing package id.
 async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fileBuffer, isSingleFile }) {
-  const contentHash = require("../services/structuredLecture.js");
-  const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash: (await import("../services/structuredLecture.js")).hashCleanedText(cleanedText) });
+  const contentHash = hashCleanedText(cleanedText);
+  const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash });
   if (existing) {
     const clonable = await findClonablePackage({ owner: ownerId, structuredLectureId: existing._id });
     if (clonable) {
@@ -1326,41 +1326,7 @@ async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fil
 }
 ```
 
-- [ ] **Step 3: Fix the accidental leftover in Step 2 and finalize the helper**
-
-The `require(...)` line in Step 2 is dead/incorrect — remove it and hoist the hash import to the top of the
-file instead. Replace the whole function with:
-
-```js
-async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fileBuffer, isSingleFile }) {
-  const contentHash = hashCleanedText(cleanedText);
-  const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash });
-  if (existing) {
-    const clonable = await findClonablePackage({ owner: ownerId, structuredLectureId: existing._id });
-    if (clonable) {
-      logStage(id, "Duplicate content detected — reusing existing study package instead of regenerating");
-      const clone = await cloneCompletedPackage({ original: clonable, owner: ownerId });
-      await StudyPackage.deleteOne({ _id: id });
-      recordActivity(ownerId, "packagesGenerated");
-      return { cloned: true, clonedPackageId: clone._id };
-    }
-  }
-
-  logStage(id, "Detecting structure...");
-  const structured = await buildStructuredLecture({ owner: ownerId, cleanedText, sourceType, fileBuffer, isSingleFile }, { ownerId, packageId: id });
-  await StudyPackage.updateOne({ _id: id }, { structuredLectureId: structured._id });
-  logStage(id, `Structure detected (${structured.detectionMethod}${structured.detectionFallback ? ", fallback" : ""}): ${structured.chapters.length} chapter(s)`);
-  return { cloned: false };
-}
-```
-
-And add `hashCleanedText` to the Step 1 import line:
-
-```js
-import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
-```
-
-- [ ] **Step 4: Wire into `runTranscriptGeneration`**
+- [ ] **Step 3: Wire into `runTranscriptGeneration`**
 
 Modify (the `cleanedTranscript` line already exists — insert the dedup call right after it, before the
 `status: "generating"` update):
@@ -1392,7 +1358,7 @@ async function runTranscriptGeneration(id, ownerId, { video_title, subject, diff
 }
 ```
 
-- [ ] **Step 5: Wire into `runYoutubeGeneration`**
+- [ ] **Step 4: Wire into `runYoutubeGeneration`**
 
 Insert the same dedup call right after `cleanedText` is computed and validated (after the
 `flagSuspiciousInstructions` line, before the `metadata.video_title` status update):
@@ -1413,7 +1379,7 @@ Insert the same dedup call right after `cleanedText` is computed and validated (
 (The rest of `runYoutubeGeneration` — the `StudyPackage.updateOne` call that sets `status: "generating"`
 and the metadata fields, through to `logStage(id, "Completed.")` — is unchanged.)
 
-- [ ] **Step 6: Wire into `generateFromExtractedSources`**
+- [ ] **Step 5: Wire into `generateFromExtractedSources`**
 
 Insert the dedup call right after `combinedText` is computed and validated, before the
 `sourceType`/`titleFromFile` lines:
@@ -1461,17 +1427,17 @@ destructure:
       sources: extracted.map(({ images, fileBuffer, ...s }) => s),
 ```
 
-- [ ] **Step 7: Verify no other reference to `extracted[].fileBuffer` leaks into persisted data**
+- [ ] **Step 6: Verify no other reference to `extracted[].fileBuffer` leaks into persisted data**
 
 Run (from `server/`):
 ```bash
 grep -n "fileBuffer" src/routes/packages.js
 ```
-Expected: exactly 3 matches — the `runFilesGeneration` push (Step 6), the `dedupOrBuildStructure` call site
-(Step 6), and the `sources:` destructure exclusion (Step 6). None inside anything written to
+Expected: exactly 3 matches — the `runFilesGeneration` push (Step 5), the `dedupOrBuildStructure` call site
+(Step 5), and the `sources:` destructure exclusion (Step 5). None inside anything written to
 `StudyPackage.create`/`updateOne` other than that explicitly-excluded `sources` line.
 
-- [ ] **Step 8: Manual integration verification**
+- [ ] **Step 7: Manual integration verification**
 
 Start the server (`npm run dev` from `server/`, with `MONGODB_URI` pointed at a real/local MongoDB and
 `OPENROUTER_API_KEY` or the configured Gemini key set — this step needs a real AI call, it cannot be
@@ -1486,7 +1452,7 @@ mocked). Using the existing frontend or a direct `curl`/Postman call:
 3. Upload a single real `.pptx` or `.docx` file with genuine heading/slide-title structure via
    `POST /api/packages/from-files`. Confirm its `StructuredLecture` has `detectionMethod: "layout"`.
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add server/src/routes/packages.js
@@ -1593,10 +1559,10 @@ git commit -m "test: add coverage for StructuredLecture dedup/clone query functi
 - Testing approach (unit tests for hashing/dedup/layout extractors/fallback) — Tasks 3-8, 10. ✅
 
 **2. Placeholder scan:** No "TBD"/"add appropriate error handling"/"similar to Task N" patterns — every
-step has complete, real code. Task 9's Step 2→3 progression (writing a broken draft, then fixing it) is
-deliberate, not a placeholder: it mirrors how the actual grounded-reading process surfaced the
-`fileBuffer`-threading gap partway through writing that task, and leaves that reasoning visible rather
-than silently pre-solving it — the end state (Step 3 onward) is complete, correct code with no gaps.
+step has complete, real code, and no step introduces intentionally broken/dead intermediate code (an
+earlier draft of Task 9 did this to narrate the plan-writing process; corrected during pre-flight review
+before dispatch, per subagent-driven-development's pre-flight scan — a subagent implementer should only
+ever be handed steps that are each independently correct).
 
 **3. Type/name consistency:** `{title, order, text}[]` is the exact shape returned by
 `extractDocxStructure`/`extractPptxStructure`/`extractPdfStructure` (Tasks 4-6) and consumed as
