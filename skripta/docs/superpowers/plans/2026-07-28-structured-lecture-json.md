@@ -1452,9 +1452,13 @@ Run (from `server/`):
 ```bash
 grep -n "fileBuffer" src/routes/packages.js
 ```
-Expected: exactly 3 matches — the `runFilesGeneration` push (Step 5), the `dedupOrBuildStructure` call site
-(Step 5), and the `sources:` destructure exclusion (Step 5). None inside anything written to
-`StudyPackage.create`/`updateOne` other than that explicitly-excluded `sources` line.
+Expected: 7 matches total (this count corrected during Task 9's review — the original plan undercounted
+by only tallying Step 5's additions, missing the shared helper's own parameter/call-site uses and the
+`fileBuffer: null` arguments passed from Steps 3-4): the `dedupOrBuildStructure` function's own parameter
+and its call to `buildStructuredLecture` (Step 2), the two `fileBuffer: null` call sites in
+`runTranscriptGeneration`/`runYoutubeGeneration` (Steps 3-4), and the `runFilesGeneration` push, the
+`dedupOrBuildStructure` call site, and the `sources:` destructure exclusion (all Step 5). None inside
+anything written to `StudyPackage.create`/`updateOne` other than that explicitly-excluded `sources` line.
 
 - [ ] **Step 7: Manual integration verification**
 
