@@ -17,6 +17,8 @@ import {
 import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS } from "../prompt/index.js";
 import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/textCleaning.js";
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
+import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
+import { buildStructuredLecture } from "../ai/pipeline/buildStructuredLecture.js";
 import {
   extractYoutubeVideoId,
   fetchYoutubeMetadata,
@@ -275,11 +277,52 @@ async function markFailed(id, err, fallback) {
 
 // --- Background generation jobs ------------------------------------------
 
+// Runs right after text has been extracted AND cleaned (never before — the
+// dedup hash is of CLEANED text specifically, so two uploads that clean
+// down to identical text dedup even from different source bytes; see
+// services/structuredLecture.js). Returns { cloned: true } if an identical
+// upload by this owner already has a completed sibling package (the caller
+// must then return early instead of proceeding to generation) — or
+// { cloned: false } once a fresh StructuredLecture has been built and
+// attached to this package (via structuredLectureId) so generation
+// continues as normal.
+//
+// A dedup match reuses the SIBLING's StructuredLecture (no rebuild needed)
+// but still creates a genuinely new StudyPackage document for THIS request
+// (via cloneCompletedPackage) — two separate uploads of the same content by
+// the same user each get their own package in their dashboard, matching
+// how /duplicate already behaves, rather than silently redirecting one
+// upload into the other's existing package id.
+async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fileBuffer, isSingleFile }) {
+  const contentHash = hashCleanedText(cleanedText);
+  const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash });
+  if (existing) {
+    const clonable = await findClonablePackage({ owner: ownerId, structuredLectureId: existing._id });
+    if (clonable) {
+      logStage(id, "Duplicate content detected — reusing existing study package instead of regenerating");
+      const clone = await cloneCompletedPackage({ original: clonable, owner: ownerId });
+      await StudyPackage.deleteOne({ _id: id }); // discard the placeholder "queued" doc created for this request
+      recordActivity(ownerId, "packagesGenerated");
+      return { cloned: true, clonedPackageId: clone._id };
+    }
+  }
+
+  logStage(id, "Detecting structure...");
+  const structured = await buildStructuredLecture({ owner: ownerId, cleanedText, sourceType, fileBuffer, isSingleFile }, { ownerId, packageId: id });
+  await StudyPackage.updateOne({ _id: id }, { structuredLectureId: structured._id });
+  logStage(id, `Structure detected (${structured.detectionMethod}${structured.detectionFallback ? ", fallback" : ""}): ${structured.chapters.length} chapter(s)`);
+  return { cloned: false };
+}
+
 async function runTranscriptGeneration(id, ownerId, { video_title, subject, difficulty, transcript }) {
   try {
     const cleanedTranscript = cleanExtractedText(transcript);
     flagSuspiciousInstructions(cleanedTranscript, { ownerId, packageId: id, filename: "pasted transcript" });
     logStage(id, `Cleaning: transcript is ${cleanedTranscript.length} chars, ready to generate`);
+
+    const dedup = await dedupOrBuildStructure(id, ownerId, { cleanedText: cleanedTranscript, sourceType: "txt", fileBuffer: null, isSingleFile: true });
+    if (dedup.cloned) return;
+
     await StudyPackage.updateOne({ _id: id }, { status: "generating", progress: 35 });
     logStage(id, "Updating status: generating");
     const pkg = await generateTeachingOnly({ video_title, subject, difficulty, transcript: cleanedTranscript }, { ownerId, packageId: id });
@@ -315,6 +358,9 @@ async function runYoutubeGeneration(id, ownerId, { url, subject, difficulty, vid
     if (transcriptError) throw Object.assign(new Error(transcriptError), { userFacing: true });
     flagSuspiciousInstructions(cleanedText, { ownerId, packageId: id, filename: "YouTube transcript" });
     logStage(id, `Cleaning: transcript is ${cleanedText.length} chars, ready to generate`);
+
+    const dedup = await dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType: "youtube", fileBuffer: null, isSingleFile: true });
+    if (dedup.cloned) return;
 
     const resolvedTitle = video_title || metadata.title || "Untitled Lecture";
     await StudyPackage.updateOne(
@@ -381,6 +427,14 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
   if (transcriptError) throw Object.assign(new Error(transcriptError), { userFacing: true });
 
   const sourceType = extracted.length === 1 ? extracted[0].file_type : "mixed";
+  const dedup = await dedupOrBuildStructure(id, ownerId, {
+    cleanedText: combinedText,
+    sourceType,
+    fileBuffer: extracted.length === 1 ? extracted[0].fileBuffer : null,
+    isSingleFile: extracted.length === 1,
+  });
+  if (dedup.cloned) return;
+
   const titleFromFile = extracted.length === 1 ? extracted[0].filename.replace(/\.[^.]+$/, "") : undefined;
   const resolvedTitle = video_title || titleFromFile;
   const imageManifest = buildImageManifest(extracted);
@@ -391,7 +445,7 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
       status: "generating",
       progress: 40,
       $unset: { progressDetail: "" },
-      sources: extracted.map(({ images, ...s }) => s),
+      sources: extracted.map(({ images, fileBuffer, ...s }) => s),
       "source.type": sourceType,
       "source.filename": extracted.length === 1 ? extracted[0].filename : undefined,
       ...(resolvedTitle ? { "metadata.video_title": resolvedTitle } : {}),
@@ -502,7 +556,7 @@ async function runFilesGeneration(id, ownerId, { files, video_title, subject, di
           120000,
           `extracting "${files[order].originalname}"`
         );
-        extracted.push({ filename: files[order].originalname, file_type, order, extracted_text: text, images });
+        extracted.push({ filename: files[order].originalname, file_type, order, extracted_text: text, images, fileBuffer: files[order].buffer });
         logStage(id, `Extracting: "${files[order].originalname}" done — ${text.length} chars, ${images.length} image(s)`);
       } catch (err) {
         console.warn(`Skipping "${files[order].originalname}" — extraction failed:`, err.message);
