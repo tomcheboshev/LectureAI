@@ -1,25 +1,26 @@
 <template>
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-    <div class="flex flex-wrap items-end justify-between gap-4 mb-8">
-      <div>
-        <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white">{{ t("nav.dashboard") }}</h1>
-        <p class="text-slate-500 dark:text-slate-400 mt-1">{{ t("dashboard.subtitle") }}</p>
-      </div>
-      <div class="flex items-center gap-4">
+  <div class="w-full px-4 sm:px-6 lg:px-10 py-8">
+    <PageHeader :title="t('nav.dashboard')" :subtitle="t('dashboard.subtitle')">
+      <template #actions>
         <RouterLink to="/trash" class="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
           <TrashIcon class="w-4 h-4" /> {{ t("trash.title") }}
         </RouterLink>
-        <RouterLink to="/new" class="sm:hidden inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">
+        <RouterLink to="/new" class="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-primary/30 hover:bg-primary-hover transition">
           <PlusIcon class="w-4 h-4" /> {{ t("nav.newPackage") }}
         </RouterLink>
-      </div>
+      </template>
+    </PageHeader>
+
+    <div v-if="!error" class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+      <StatsCard :loading="loading" :icon="RectangleStackIcon" :value="stats.totalPackages" :label="t('dashboard.stats.studyPackages')" tint="bg-primary/10" icon-color="text-primary" />
+      <LearningProgressWidget :packages="packages" />
+      <QuickActionsWidget :packages="packages" />
+      <DailyMotivationWidget />
     </div>
 
-    <div v-if="!loading && !error" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
-      <StatsCard :icon="RectangleStackIcon" :value="stats.totalPackages" :label="t('dashboard.stats.studyPackages')" tint="bg-primary/10" icon-color="text-primary" />
-      <StatsCard :icon="QuestionMarkCircleIcon" :value="stats.totalQuiz" :label="t('dashboard.stats.quizQuestions')" tint="bg-accent/10" icon-color="text-accent" />
-      <StatsCard :icon="Squares2X2Icon" :value="stats.totalFlashcards" :label="t('dashboard.stats.flashcards')" tint="bg-secondary/10" icon-color="text-secondary" />
-      <StatsCard :icon="AcademicCapIcon" :value="stats.subjects.length" :label="t('dashboard.stats.subjects')" tint="bg-success/10" icon-color="text-success" />
+    <div v-if="!loading && !error && packages.length" class="grid xl:grid-cols-[1fr_320px] gap-6 items-start mb-6">
+      <div></div>
+      <RecentPackagesWidget :packages="packages" />
     </div>
 
     <div v-if="!loading && !error && auth.limits" class="rounded-2xl border border-slate-200 dark:border-border-dark p-5 mb-8">
@@ -132,8 +133,7 @@
 import { ref, computed, onMounted } from "vue";
 import { RouterLink } from "vue-router";
 import {
-  PlusIcon, RectangleStackIcon, QuestionMarkCircleIcon,
-  Squares2X2Icon, AcademicCapIcon, MagnifyingGlassIcon, ArrowRightIcon, ArrowPathIcon, TrashIcon,
+  PlusIcon, RectangleStackIcon, MagnifyingGlassIcon, ArrowRightIcon, ArrowPathIcon, TrashIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
@@ -142,6 +142,11 @@ import { useI18n } from "../composables/useI18n.js";
 import StatsCard from "../components/StatsCard.vue";
 import PackageCard from "../components/PackageCard.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
+import PageHeader from "../components/ui/PageHeader.vue";
+import LearningProgressWidget from "../components/dashboard/LearningProgressWidget.vue";
+import QuickActionsWidget from "../components/dashboard/QuickActionsWidget.vue";
+import DailyMotivationWidget from "../components/dashboard/DailyMotivationWidget.vue";
+import RecentPackagesWidget from "../components/dashboard/RecentPackagesWidget.vue";
 
 const toast = useToastStore();
 const auth = useAuthStore();

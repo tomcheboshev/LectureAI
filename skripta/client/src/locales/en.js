@@ -390,6 +390,17 @@ export default {
       flashcards: "Flashcards",
       subjects: "Subjects",
     },
+    widgets: {
+      learningProgress: { title: "Learning Progress", description: "Across every package you've generated." },
+      quickActions: {
+        title: "Quick Actions",
+        newPackage: "New package",
+        continueLast: "Continue last package",
+        browseTrash: "Browse trash",
+      },
+      dailyMotivation: { title: "Today's tip" },
+      recentPackages: { title: "Recent Packages", empty: "Nothing recent yet." },
+    },
     plan: {
       badge: "{plan} plan",
       emailNotVerified: "Email not verified",
