@@ -24,7 +24,17 @@ import { extractJson } from "../pipeline/jsonRepair.js";
 import { isNonEmptyString, sanitizeChapterImages, sanitizeChapterFormulas } from "../pipeline/sectionValidators.js";
 import { validateSections } from "../pipeline/packageValidator.js";
 import { recoverInvalidSections } from "../pipeline/recoveryManager.js";
-import { CHARS_PER_TOKEN, CHUNK_MAX_INPUT_TOKENS, CHUNK_MAX_CHARS, IMAGE_TOKEN_ESTIMATE, MAX_CHUNK_ATTEMPTS, CHUNK_CONCURRENCY, splitTextIntoChunks } from "../pipeline/chunking.js";
+import {
+  CHARS_PER_TOKEN,
+  CHUNK_MAX_INPUT_TOKENS,
+  CHUNK_MAX_CHARS,
+  IMAGE_TOKEN_ESTIMATE,
+  MAX_CHUNK_ATTEMPTS,
+  CHUNK_CONCURRENCY,
+  splitTextIntoChunks,
+  addOverlapContext,
+  assignImageToChunk,
+} from "../pipeline/chunking.js";
 import { runWithConcurrency } from "../pipeline/concurrency.js";
 import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated } from "./callAi.js";
 import { sleep } from "../../utils/sleep.js";
@@ -190,13 +200,18 @@ export async function generateStudyPackageChunked({ sources, video_title, subjec
     const totalTokens = textTokens + imageTokens;
     const minPieces = Math.max(1, Math.ceil(totalTokens / CHUNK_MAX_INPUT_TOKENS));
     const effectiveMaxChars = minPieces > 1 ? Math.min(CHUNK_MAX_CHARS, Math.ceil(source.extracted_text.length / minPieces) || CHUNK_MAX_CHARS) : CHUNK_MAX_CHARS;
-    const pieces = splitTextIntoChunks(source.extracted_text, effectiveMaxChars);
+    // addOverlapContext gives each piece after the first a small trailing-
+    // context excerpt from the previous piece of the SAME source (never
+    // across different sources); assignImageToChunk keeps a source's images
+    // in the same relative document region as its text instead of
+    // scattering them round-robin (see chunking.js for both).
+    const pieces = addOverlapContext(splitTextIntoChunks(source.extracted_text, effectiveMaxChars));
     return pieces.map((text, chunkIndex) => ({
       source,
       text,
       chunkIndex,
       chunkCount: pieces.length,
-      images: sourceImages.filter((_, i) => i % pieces.length === chunkIndex),
+      images: sourceImages.filter((_, i) => assignImageToChunk(i, sourceImages.length, pieces.length) === chunkIndex),
     }));
   });
   console.log(

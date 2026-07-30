@@ -43,6 +43,32 @@ export const AI_CHUNK_MAX_SPLIT_DEPTH = 0;
 // once and blow through the rate limiter's RPM/TPM budget before any finish.
 export const CHUNK_CONCURRENCY = 3;
 
+// A fenced code block spans multiple "paragraphs" under naive \n{2,}
+// splitting (blank lines are common inside a function body), so without
+// this it can be cut mid-block by ordinary paragraph accumulation or by the
+// hard-slice fallback. Extracting fences first and re-inserting them as a
+// single atomic unit means ordinary paragraph splitting never runs inside
+// one — it can still be hard-sliced later if it alone exceeds maxChars (no
+// way around that without unbounded growth), but that's now the rare edge
+// case instead of the common one for any source with fenced code (mainly
+// .md/.txt uploads — extracted PDF/DOCX/PPTX text essentially never
+// contains literal ``` fences).
+const CODE_FENCE_RE = /```[\s\S]*?```/g;
+
+function splitIntoParagraphUnits(text) {
+  const units = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(CODE_FENCE_RE)) {
+    const before = text.slice(lastIndex, match.index);
+    if (before) units.push(...before.split(/\n{2,}/).filter(Boolean));
+    units.push(match[0]);
+    lastIndex = match.index + match[0].length;
+  }
+  const rest = text.slice(lastIndex);
+  if (rest) units.push(...rest.split(/\n{2,}/).filter(Boolean));
+  return units;
+}
+
 // Splits `text` into pieces no larger than `maxChars`, breaking at
 // paragraph boundaries where possible (never mid-sentence unless a single
 // paragraph itself exceeds maxChars, in which case it's hard-split). A
@@ -54,7 +80,7 @@ export const CHUNK_CONCURRENCY = 3;
 // after the fact — is what actually fixes that, not a bigger timeout.
 export function splitTextIntoChunks(text, maxChars) {
   if (text.length <= maxChars) return [text];
-  const paragraphs = text.split(/\n{2,}/);
+  const paragraphs = splitIntoParagraphUnits(text);
   const chunks = [];
   let current = "";
   for (const p of paragraphs) {
@@ -72,4 +98,37 @@ export function splitTextIntoChunks(text, maxChars) {
   }
   if (current) chunks.push(current);
   return chunks;
+}
+
+// Small trailing-context overlap between consecutive PIECES OF THE SAME
+// SOURCE only (never applied across different sources — those are
+// independent documents; overlap between them would be actively
+// misleading). Prepends the previous piece's tail to each later piece,
+// wrapped in explicit markers so the model treats it as background
+// continuity rather than new content to summarize itself (each chunk call's
+// ONLY job is summarizing ITS OWN piece — see SUMMARY_CHUNK_SYSTEM_PROMPT —
+// an unlabeled overlap would risk being duplicated into that piece's own
+// output). ~400 chars (~100 tokens) by default: enough to restore immediate
+// lead-in context for a topic cut off right at a chunk boundary, small
+// enough to be a negligible addition to input-token cost.
+export const CHUNK_OVERLAP_CHARS = Number(process.env.AI_CHUNK_OVERLAP_CHARS) || 400;
+
+export function addOverlapContext(pieces, overlapChars = CHUNK_OVERLAP_CHARS) {
+  if (pieces.length <= 1 || overlapChars <= 0) return pieces;
+  return pieces.map((piece, i) => {
+    if (i === 0) return piece;
+    const tail = pieces[i - 1].slice(-overlapChars);
+    return `[CONTEXT CARRIED OVER FROM THE PREVIOUS PART OF THIS SOURCE — for continuity only, do not summarize this excerpt itself]\n${tail}\n[END CARRIED-OVER CONTEXT — the material to summarize starts below]\n\n${piece}`;
+  });
+}
+
+// Images are extracted in document order, so an image's index relative to
+// the source's total image count approximates where in the document it
+// appeared. Mapping that proportionally onto piece index keeps each piece's
+// images contiguous and in the same relative document region as its text —
+// unlike `index % pieceCount` (round-robin), which scatters every
+// pieceCount-th image into the same piece regardless of extraction order.
+export function assignImageToChunk(imageIndex, totalImages, pieceCount) {
+  if (pieceCount <= 1) return 0;
+  return Math.min(pieceCount - 1, Math.floor((imageIndex / totalImages) * pieceCount));
 }
