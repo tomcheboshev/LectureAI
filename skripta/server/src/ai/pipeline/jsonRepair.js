@@ -2,9 +2,15 @@
 // returned into a real JS object, tolerating the ways a model's "JSON" can
 // still be malformed even in JSON mode (raw newlines inside strings,
 // unescaped LaTeX backslashes, a stray fence or trailing character, a
-// response cut off mid-stream).
+// response cut off mid-stream). Every successfully parsed object is also run
+// through outputFormatter.js's formatAiContent() before being returned — the
+// deterministic emoji/markdown backstop applies here, once, so every one of
+// this function's callers gets it automatically instead of each remembering
+// to apply it themselves (see
+// docs/superpowers/specs/2026-07-30-deterministic-output-formatter-design.md).
 
 import { jsonrepair } from "jsonrepair";
+import { formatAiContent } from "./outputFormatter.js";
 
 // LaTeX (requested in prompts for formulas/math) is full of single
 // backslashes — \delta, \times, \Sigma — which are invalid inside a JSON
@@ -109,7 +115,7 @@ export function extractJson(text) {
   try {
     const parsed = JSON.parse(cleaned);
     console.log("[pipeline] JSON validation: valid on first parse, no repair needed.");
-    return parsed;
+    return formatAiContent(parsed);
   } catch {
     // Fall through to jsonrepair below.
   }
@@ -118,7 +124,7 @@ export function extractJson(text) {
     const repaired = jsonrepair(cleaned);
     const parsed = JSON.parse(repaired);
     console.log(`[pipeline] JSON repaired: jsonrepair fixed ${repaired.length !== cleaned.length ? "structural issues" : "formatting issues"} in the response.`);
-    return parsed;
+    return formatAiContent(parsed);
   } catch (err) {
     console.error(
       `[pipeline] JSON validation FAILED: ${err.message}\n--- RAW AI RESPONSE (${text.length} chars) ---\n${text}\n--- END RAW RESPONSE ---`

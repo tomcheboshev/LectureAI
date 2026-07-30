@@ -114,6 +114,12 @@ describe("extractJson (end-to-end)", () => {
     expect(result.formula).toBe("\\delta: Q \\times \\Sigma \\to Q");
   });
 
+  it("strips an emoji from a parsed field via the outputFormatter wiring", () => {
+    const raw = '{"title":"Great job! \\ud83c\\udf89 Keep going."}';
+    const result = extractJson(raw);
+    expect(result.title).toBe("Great job! Keep going.");
+  });
+
   it("does not corrupt \\times/\\to into a tab character + truncated word (the bug this pipeline exists to prevent)", () => {
     // Before the letter-lookahead fix, \times and \to (both starting with
     // the JSON-valid \t escape) survived fixInvalidJsonEscapes unchanged as
