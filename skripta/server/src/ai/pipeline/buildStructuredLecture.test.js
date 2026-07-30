@@ -5,100 +5,137 @@ vi.mock("./layoutExtraction.js", () => ({
   extractPptxStructure: vi.fn(),
   extractPdfStructure: vi.fn(),
 }));
-vi.mock("./structureDetectionAi.js", () => ({ detectStructureAndClassify: vi.fn() }));
 vi.mock("../../models/StructuredLecture.js", () => ({
   default: { create: vi.fn((doc) => Promise.resolve({ _id: "sl1", ...doc })) },
 }));
 
 import { extractDocxStructure, extractPptxStructure, extractPdfStructure } from "./layoutExtraction.js";
-import { detectStructureAndClassify } from "./structureDetectionAi.js";
 import StructuredLecture from "../../models/StructuredLecture.js";
 import { buildStructuredLecture } from "./buildStructuredLecture.js";
 
 describe("buildStructuredLecture", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("uses the layout path + classification-only AI call for a single-file DOCX with usable headings", async () => {
-    extractDocxStructure.mockResolvedValue([{ title: "Ch1", order: 0, text: "Some text." }]);
-    detectStructureAndClassify.mockResolvedValue({ chapters: [{ title: "Ch1", sections: [] }], keywords: ["ch1"] });
+  it("builds one chapter per known section directly from layout extraction, with no AI call", async () => {
+    extractDocxStructure.mockResolvedValue([
+      { title: "Intro", order: 0, text: "Stacks are LIFO structures." },
+      { title: "Queues", order: 1, text: "Queues are FIFO structures." },
+    ]);
 
-    const doc = await buildStructuredLecture(
-      { owner: "u1", cleanedText: "Some text.", sourceType: "docx", fileBuffer: Buffer.from("x"), isSingleFile: true },
-      { ownerId: "u1" }
-    );
-
-    expect(extractDocxStructure).toHaveBeenCalled();
-    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: expect.any(Array) }), expect.anything());
-    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "layout" }));
-    expect(doc._id).toBe("sl1");
-  });
-
-  it("falls through to the full AI path when the layout extractor finds no usable headings", async () => {
-    extractDocxStructure.mockResolvedValue(null);
-    detectStructureAndClassify.mockResolvedValue({ chapters: [{ title: "Whole doc", sections: [] }], keywords: [] });
-
-    await buildStructuredLecture(
-      { owner: "u1", cleanedText: "Flat text with no headings.", sourceType: "docx", fileBuffer: Buffer.from("x"), isSingleFile: true },
-      { ownerId: "u1" }
-    );
-
-    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
-    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "ai" }));
-  });
-
-  it("falls through to the full AI path when the layout extractor throws (corrupted file buffer), never rejecting", async () => {
-    extractDocxStructure.mockRejectedValue(new Error("mammoth: corrupted zip"));
-    detectStructureAndClassify.mockResolvedValue({ chapters: [{ title: "Whole doc", sections: [] }], keywords: [] });
-
-    const doc = await buildStructuredLecture(
-      { owner: "u1", cleanedText: "Some text.", sourceType: "docx", fileBuffer: Buffer.from("x"), isSingleFile: true },
-      { ownerId: "u1" }
-    );
+    const doc = await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Stacks are LIFO structures. Queues are FIFO structures.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
 
     expect(extractDocxStructure).toHaveBeenCalled();
-    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
-    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "ai" }));
-    expect(doc._id).toBe("sl1");
-  });
-
-  it("uses the full AI path directly for plain text input (no layout extractor exists for txt)", async () => {
-    detectStructureAndClassify.mockResolvedValue({ chapters: [], keywords: [] });
-    await buildStructuredLecture({ owner: "u1", cleanedText: "Plain text.", sourceType: "txt", fileBuffer: null, isSingleFile: true }, { ownerId: "u1" });
-    expect(extractDocxStructure).not.toHaveBeenCalled();
-    expect(extractPptxStructure).not.toHaveBeenCalled();
-    expect(extractPdfStructure).not.toHaveBeenCalled();
-    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
-  });
-
-  it("uses the full AI path directly for a single-image upload (no layout extractor exists for image)", async () => {
-    detectStructureAndClassify.mockResolvedValue({ chapters: [], keywords: [] });
-    await buildStructuredLecture(
-      { owner: "u1", cleanedText: "OCR'd text.", sourceType: "image", fileBuffer: null, isSingleFile: true },
-      { ownerId: "u1" }
-    );
-    expect(extractDocxStructure).not.toHaveBeenCalled();
-    expect(extractPptxStructure).not.toHaveBeenCalled();
-    expect(extractPdfStructure).not.toHaveBeenCalled();
-    expect(detectStructureAndClassify).toHaveBeenCalledWith(expect.objectContaining({ knownSections: null }), expect.anything());
-  });
-
-  it("falls back to a single unstructured block when the AI call throws, never rejecting", async () => {
-    detectStructureAndClassify.mockRejectedValue(new Error("AI timed out"));
-    const doc = await buildStructuredLecture({ owner: "u1", cleanedText: "Some text.", sourceType: "txt", fileBuffer: null, isSingleFile: true }, { ownerId: "u1" });
     expect(StructuredLecture.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        detectionFallback: true,
-        chapters: [{ title: "Full material", order: 0, sections: [{ title: null, order: 0, blocks: [{ type: "prose", text: "Some text." }] }] }],
+        detectionMethod: "layout",
+        detectionFallback: false,
+        chapters: [
+          {
+            title: "Intro",
+            order: 0,
+            sections: [{ title: "Intro", order: 0, blocks: [{ type: "prose", text: "Stacks are LIFO structures." }] }],
+          },
+          {
+            title: "Queues",
+            order: 1,
+            sections: [{ title: "Queues", order: 0, blocks: [{ type: "prose", text: "Queues are FIFO structures." }] }],
+          },
+        ],
       })
     );
     expect(doc._id).toBe("sl1");
   });
 
-  it("skips the layout path entirely for a multi-file upload, even if sourceType is a single known type", async () => {
-    detectStructureAndClassify.mockResolvedValue({ chapters: [], keywords: [] });
-    await buildStructuredLecture({ owner: "u1", cleanedText: "Combined text.", sourceType: "mixed", fileBuffer: null, isSingleFile: false }, { ownerId: "u1" });
+  it("falls back to a single unstructured block when the layout extractor finds no usable headings", async () => {
+    extractDocxStructure.mockResolvedValue(null);
+
+    await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Flat text with no headings.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detectionMethod: "heuristic",
+        detectionFallback: true,
+        chapters: [
+          {
+            title: "Full material",
+            order: 0,
+            sections: [{ title: null, order: 0, blocks: [{ type: "prose", text: "Flat text with no headings." }] }],
+          },
+        ],
+      })
+    );
+  });
+
+  it("falls back to a single unstructured block when the layout extractor throws (corrupted file buffer), never rejecting", async () => {
+    extractDocxStructure.mockRejectedValue(new Error("mammoth: corrupted zip"));
+
+    const doc = await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Some text.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.create).toHaveBeenCalledWith(
+      expect.objectContaining({ detectionMethod: "heuristic", detectionFallback: true })
+    );
+    expect(doc._id).toBe("sl1");
+  });
+
+  it("uses the single-block path directly for plain text input (no layout extractor exists for txt)", async () => {
+    await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Plain text with no structure signal.",
+      sourceType: "txt",
+      fileBuffer: null,
+      isSingleFile: true,
+    });
+
     expect(extractDocxStructure).not.toHaveBeenCalled();
     expect(extractPptxStructure).not.toHaveBeenCalled();
     expect(extractPdfStructure).not.toHaveBeenCalled();
+    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "heuristic" }));
+  });
+
+  it("skips the layout path entirely for a multi-file upload, even if sourceType is a single known type", async () => {
+    await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Combined text.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: false,
+    });
+
+    expect(extractDocxStructure).not.toHaveBeenCalled();
+    expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "heuristic" }));
+  });
+
+  it("derives keywords deterministically via the frequency/casing heuristic, not AI", async () => {
+    extractDocxStructure.mockResolvedValue(null);
+    const text = "Binary Trees are used often. Binary Trees have nodes. Nodes have Children.";
+
+    await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: text,
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    const savedDoc = StructuredLecture.create.mock.calls[0][0];
+    expect(savedDoc.keywords).toEqual(expect.arrayContaining(["binary", "trees", "nodes"]));
   });
 });

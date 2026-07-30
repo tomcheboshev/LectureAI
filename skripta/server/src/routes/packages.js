@@ -308,7 +308,7 @@ async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fil
   }
 
   logStage(id, "Detecting structure...");
-  const structured = await buildStructuredLecture({ owner: ownerId, cleanedText, sourceType, fileBuffer, isSingleFile }, { ownerId, packageId: id });
+  const structured = await buildStructuredLecture({ owner: ownerId, cleanedText, sourceType, fileBuffer, isSingleFile });
   await StudyPackage.updateOne({ _id: id }, { structuredLectureId: structured._id });
   logStage(id, `Structure detected (${structured.detectionMethod}${structured.detectionFallback ? ", fallback" : ""}): ${structured.chapters.length} chapter(s)`);
   return { cloned: false };
