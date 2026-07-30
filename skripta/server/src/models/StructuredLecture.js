@@ -67,12 +67,16 @@ const StructuredLectureSchema = new Schema(
     },
     chapters: { type: [ChapterSchema], default: [] },
     keywords: { type: [String], default: [] },
-    // Which path produced `chapters` — "layout" (rule-based, Tasks 4-6) or
-    // "ai" (the narrow structure-detection call, Task 7) — kept for
-    // debugging/QA, not used in any decision logic.
-    detectionMethod: { type: String, enum: ["layout", "ai"], required: true },
-    // true only when the AI structure call failed/timed out and the safe
-    // single-block fallback (see Task 8) was used instead.
+    // Which path produced `chapters` — "layout" (rule-based extraction
+    // succeeded) or "heuristic" (no usable layout signal, single-block
+    // fallback used) — kept for debugging/QA, not used in any decision
+    // logic. "ai" is kept in this enum only so documents written before
+    // the structure-detection AI call was removed (see
+    // docs/superpowers/specs/2026-07-30-remove-structure-detection-ai-call-design.md)
+    // remain valid on read/re-save; no code path writes "ai" anymore.
+    detectionMethod: { type: String, enum: ["layout", "ai", "heuristic"], required: true },
+    // true whenever detectionMethod !== "layout" — i.e. the single-block
+    // heuristic path was used because no layout signal was available.
     detectionFallback: { type: Boolean, default: false },
   },
   { timestamps: true }
