@@ -37,6 +37,28 @@ export const CHAPTER_WORKED_EXAMPLE = `EXAMPLE OF EXPECTED CHAPTER DEPTH (illust
   "images": []
 }`;
 
+// Compact: same chapter, same depth/tone signal for every field a chunk
+// call actually needs to populate — drops the code_examples sub-object
+// (the chunk prompt's job is summary chapters only; TEACHING_SYSTEM_PROMPT,
+// which owns populating code_examples richly, keeps the full example above).
+export const CHAPTER_WORKED_EXAMPLE_COMPACT = `EXAMPLE OF EXPECTED CHAPTER DEPTH (illustrative — match this depth/style, not this topic):
+{
+  "title": "Binary Search Trees: Insertion and Balance",
+  "key_idea": "A BST is only fast if it stays balanced — the same insert operation that's $O(\\\\log n)$ on random data degrades to $O(n)$ on sorted data.",
+  "description": "A **binary search tree (BST)** maintains the invariant that for any node, every key in its left subtree is smaller and every key in its right subtree is larger...\\n\\n### Insertion Mechanics\\nInserting a new key means walking from the root...\\n\\n\`\`\`concept\\nThe BST invariant must hold at every single node, not just the root — this is what makes search $O(h)$ where $h$ is tree height.\\n\`\`\`\\n\\n...(continues for 200-450 words total)...",
+  "easy_explanation": "Think of a BST like a game of \\"guess my number, higher or lower\\" — every guess (node) tells you to look only at the smaller half or the larger half next.",
+  "advanced_explanation": "Self-balancing variants (AVL, Red-Black trees) fix the sorted-input worst case by performing rotations after each insert, keeping height within a constant factor of $\\\\log_2 n$ at the cost of extra bookkeeping per write.",
+  "real_world_analogy": "Like a well-organized filing cabinet where folders are always alphabetical — you jump straight to roughly the right drawer instead of checking every folder.",
+  "memory_trick": "\\"Left is Less\\" — the left child is always the smaller key, the entire invariant in three words.",
+  "common_mistakes": ["Assuming a plain BST is always $O(\\\\log n)$ — it only holds for balanced trees, not worst-case input order."],
+  "exam_tip": "Expect a question asking you to trace an insertion sequence and state the resulting height, or to identify why sorted input is the worst case.",
+  "key_points": ["Insertion always creates a new leaf", "Search, insert, and delete are all $O(h)$", "An unbalanced BST degrades to $O(n)$ — a sorted-order insertion sequence produces a linked list"],
+  "formulas": [{"formula": "h \\\\geq \\\\lceil \\\\log_2(n+1) \\\\rceil - 1", "when_to_use": "Establishing the theoretical minimum height for a BST with $n$ nodes, used to argue why balance matters.", "example": "For $n = 15$ nodes: $h \\\\geq \\\\lceil \\\\log_2(16) \\\\rceil - 1 = \\\\lceil 4 \\\\rceil - 1 = 3$. A perfectly balanced 15-node tree has height 3; a degenerate insertion order instead gives height 14."}],
+  "diagrams_or_tables_explained": [],
+  "code_examples": [],
+  "images": []
+}`;
+
 export const QUIZ_WORKED_EXAMPLE = `EXAMPLE OF EXPECTED QUIZ QUALITY (illustrative — match this bar for distractor plausibility, not this topic):
 {
   "question": "A BST is built by inserting keys in strictly increasing sorted order. What is the resulting height, and why?",

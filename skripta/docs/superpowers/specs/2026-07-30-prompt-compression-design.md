@@ -73,9 +73,27 @@ Since prose quality can't be unit-tested, add `server/src/prompt/promptSize.test
   not the primary cost driver; left alone to keep this phase focused on the four prompts actually measured
   above.
 
-## Impact Summary
+## Impact Summary (measured after implementation)
 
-- Lower per-call token cost and latency, especially for large chunked uploads (chunk prompt fires once per
-  chunk, not once per generation — this is where compression compounds the most).
+| Composed prompt | Before | After | Reduction |
+|---|---|---|---|
+| `TEACHING_SYSTEM_PROMPT` | 33,978 chars | 32,947 chars | 3.0% |
+| `SUMMARY_CHUNK_SYSTEM_PROMPT` | 22,244 chars | 17,198 chars | **22.7%** |
+| `TEACHING_SYNTHESIS_SYSTEM_PROMPT` | 11,642 chars | 10,611 chars | 8.9% |
+| `ASSESSMENT_SYNTHESIS_SYSTEM_PROMPT` | 16,157 chars | 15,126 chars | 6.4% |
+
+The chunk prompt — the one that actually compounds with input size, firing once per chunk work-item rather
+than once per generation — got the largest cut, in line with Decision 1's targeting. The full single-call
+`TEACHING_SYSTEM_PROMPT` moved least, deliberately: it fires once per generation, so its fixed-verbosity
+fragments (`FORMULA_RULES`, `DIAGRAM_RULES`, `CODE_PLAYGROUND_RULE`, `PREMIUM_ENRICHMENT_RULE`, the full
+worked example) were left at full depth rather than swapped for compact variants, since the pedagogical
+depth they produce (Priority 4, above architecture but below reliability/speed/cost) isn't worth trading for
+marginal savings on a call that only happens once. Reaching the originally-hoped-for 50-80% reduction range
+would require compressing `schema.js`'s JSON structures or `SUMMARY_RULES` (the "HIGHEST PRIORITY" coverage
+rule) — both explicitly out of scope for this phase (see Non-Goals) because they carry real correctness/
+quality risk, not just verbosity.
+
+- Lower per-call token cost and latency, especially for large chunked uploads.
 - Explicit code-level emoji ban in the prompt layer (Phase 3 adds the deterministic backstop).
-- No change to what a study package contains — only how many tokens it costs to ask for it.
+- No change to what a study package contains — only how many tokens it costs to ask for it, verified by
+  `server/src/prompt/promptSize.test.js`'s correctness-substring assertions.
