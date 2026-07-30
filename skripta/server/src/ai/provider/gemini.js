@@ -163,6 +163,15 @@ async function fetchJson(url, body, timeoutMs) {
       e.userFacing = true;
       throw e;
     }
+    // Same network-error tagging as openrouter.js's fetchJson — see that
+    // file's comment. withRetry (shared from openrouter.js) is what actually
+    // acts on this tag.
+    if (err instanceof TypeError || err.cause) {
+      const e = new Error(`Could not reach the AI service: ${err.message}`);
+      e.networkError = true;
+      e.userFacing = true;
+      throw e;
+    }
     throw err;
   }
 }

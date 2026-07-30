@@ -36,7 +36,7 @@ import {
   assignImageToChunk,
 } from "../pipeline/chunking.js";
 import { runWithConcurrency } from "../pipeline/concurrency.js";
-import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated } from "./callAi.js";
+import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated, JSON_RETRY_CORRECTION } from "./callAi.js";
 import { sleep } from "../../utils/sleep.js";
 import { logAiUsage } from "../usageLogger.js";
 
@@ -61,10 +61,14 @@ async function generateChunkChapters(source, chunkText, label, ctx, chunkImages,
   let lastErr;
   for (let attempt = 1; attempt <= MAX_CHUNK_ATTEMPTS; attempt++) {
     try {
+      // Only added once the PREVIOUS attempt genuinely failed to parse (not
+      // a truncation, not an HTTP/network/timeout failure) — see
+      // JSON_RETRY_CORRECTION's own comment in callAi.js.
+      const correction = lastErr?.invalidJson ? JSON_RETRY_CORRECTION : "";
       const response = await callAi({
         system: buildSummaryChunkSystemPrompt(),
         messages: buildMessages(
-          buildSummaryChunkUserMessage({ video_title: ctx.video_title, subject: ctx.subject, source: { ...source, extracted_text: chunkText }, images: chunkImages }),
+          buildSummaryChunkUserMessage({ video_title: ctx.video_title, subject: ctx.subject, source: { ...source, extracted_text: chunkText }, images: chunkImages }) + correction,
           chunkImages
         ),
         maxTokens: MAX_OUTPUT_TOKENS.chunk,
@@ -83,6 +87,7 @@ async function generateChunkChapters(source, chunkText, label, ctx, chunkImages,
       } catch (parseErr) {
         throw Object.assign(new Error(`${label}: ${isTruncated(response) ? "truncated and unparseable" : `invalid JSON (${parseErr.message})`}`), {
           truncated: isTruncated(response),
+          invalidJson: !isTruncated(response),
         });
       }
 
@@ -129,9 +134,10 @@ async function generateSynthesisHalf(half, systemPrompt, { video_title, subject,
   let lastErr;
   for (let attempt = 1; attempt <= MAX_CHUNK_ATTEMPTS; attempt++) {
     try {
+      const correction = lastErr?.invalidJson ? JSON_RETRY_CORRECTION : "";
       const response = await callAi({
         system: systemPrompt,
-        messages: [{ role: "user", text: buildSynthesisUserMessage({ video_title, subject, difficulty, distilledSummary, counts }) }],
+        messages: [{ role: "user", text: buildSynthesisUserMessage({ video_title, subject, difficulty, distilledSummary, counts }) + correction }],
         maxTokens: MAX_OUTPUT_TOKENS[half],
         timeoutMs: CALL_TIMEOUT_MS[half],
         label: `study package synthesis (${half})`,
@@ -147,6 +153,7 @@ async function generateSynthesisHalf(half, systemPrompt, { video_title, subject,
       } catch (parseErr) {
         throw Object.assign(new Error(`synthesis (${half}): ${isTruncated(response) ? "truncated and unparseable" : `invalid JSON (${parseErr.message})`}`), {
           truncated: isTruncated(response),
+          invalidJson: !isTruncated(response),
         });
       }
     } catch (err) {

@@ -121,14 +121,21 @@ export async function withRetry(fn, { retries = 1, baseDelayMs = 2000, label = "
         logger.error(`[openrouter] ${label} failed permanently (attempt ${attempt + 1}/${retries + 1}): ${err.message} — not retrying.`);
         break;
       }
-      if (!RETRYABLE_STATUSES.has(err.status) || attempt === retries) {
-        logger.error(`[openrouter] ${label} failed (status ${err.status}, attempt ${attempt + 1}/${retries + 1}): ${err.message} — giving up.`);
+      // A network-level failure (DNS/connection/TLS — never got an HTTP
+      // response at all) is just as transient as a 5xx and deserves the same
+      // retry treatment; without this check, RETRYABLE_STATUSES.has(undefined)
+      // silently evaluates to "not retryable" and a plain connection blip
+      // gives up after a single attempt (see fetchJson's networkError tag in
+      // this file and gemini.js).
+      const isRetryable = err.networkError || RETRYABLE_STATUSES.has(err.status);
+      if (!isRetryable || attempt === retries) {
+        logger.error(`[openrouter] ${label} failed (${err.status ? `status ${err.status}` : "network error"}, attempt ${attempt + 1}/${retries + 1}): ${err.message} — giving up.`);
         break;
       }
 
       const delay = Number.isFinite(err.retryAfterMs) ? Math.min(err.retryAfterMs, 60000) : baseDelayMs * 2 ** attempt;
       const reason = Number.isFinite(err.retryAfterMs) ? "honoring the API's Retry-After header" : "exponential backoff";
-      logger.warn(`[openrouter] ${label} failed (status ${err.status}): ${err.message} — retrying in ${delay}ms (${reason}, attempt ${attempt + 1}/${retries})...`);
+      logger.warn(`[openrouter] ${label} failed (${err.status ? `status ${err.status}` : "network error"}): ${err.message} — retrying in ${delay}ms (${reason}, attempt ${attempt + 1}/${retries})...`);
       await sleep(delay);
     }
   }
@@ -252,6 +259,19 @@ async function fetchJson(url, body, timeoutMs) {
       e.userFacing = true;
       throw e;
     }
+    // A connection-level failure (DNS resolution failed, connection reset,
+    // ECONNREFUSED, TLS handshake failure, ...) never gets an HTTP response
+    // at all — Node/undici surface this as a plain TypeError with a `.cause`
+    // chain, distinct from both a timeout (request sent, no answer in time)
+    // and an HTTP error response (request completed, server said no).
+    // Classically transient, worth retrying — tagged here so withRetry can
+    // tell it apart from a genuinely permanent failure.
+    if (err instanceof TypeError || err.cause) {
+      const e = new Error(`Could not reach the AI service: ${err.message}`);
+      e.networkError = true;
+      e.userFacing = true;
+      throw e;
+    }
     throw err;
   }
 }
@@ -353,6 +373,14 @@ async function streamModel(model, { system, messages, maxTokens, timeoutMs, labe
           if (err.name === "TimeoutError" || err.name === "AbortError") {
             const e = new Error(`The AI service did not respond within ${Math.round(timeoutMs / 1000)}s.`);
             e.timedOut = true;
+            e.userFacing = true;
+            throw e;
+          }
+          // Same network-error tagging as fetchJson above, so a streaming
+          // caller (once wired up) gets the same retry treatment.
+          if (err instanceof TypeError || err.cause) {
+            const e = new Error(`Could not reach the AI service: ${err.message}`);
+            e.networkError = true;
             e.userFacing = true;
             throw e;
           }

@@ -35,6 +35,17 @@ export function isTruncated(response) {
   return response?.finishReason === "length";
 }
 
+// Appended to a retry's user message only when the PREVIOUS attempt failed
+// with a genuine JSON parse error (not a truncation — that needs more output
+// room, not a format reminder — and not an HTTP/network/timeout failure —
+// those need no prompt change at all). Resending a byte-identical prompt
+// after a parse failure has a real chance of reproducing the same failure
+// mode (e.g. a systematic under-escaped LaTeX macro); this at least
+// acknowledges the previous attempt failed and restates the format contract
+// once, cheaply, instead of hoping identical input produces different output.
+export const JSON_RETRY_CORRECTION =
+  "\n\n### YOUR PREVIOUS RESPONSE WAS NOT VALID JSON\nThis is a retry after a parse failure (not a length cutoff). This time: return ONLY one raw JSON object — first character `{`, last character `}` — with every backslash in a LaTeX command doubled (\\\\), no markdown code fences, no trailing commas, and no text before or after the object.";
+
 // "length" means the response was cut off mid-stream by hitting maxTokens —
 // left unchecked, this surfaces as a generic "did not return valid JSON"
 // error with no indication of the actual cause. "content_filter" means the

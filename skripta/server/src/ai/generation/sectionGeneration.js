@@ -12,7 +12,7 @@ import { REGENERATABLE_SECTIONS, buildRegenerateSystemPrompt, buildRegenerateUse
 import { extractJson } from "../pipeline/jsonRepair.js";
 import { validateSectionValue } from "../pipeline/packageValidator.js";
 import { MAX_CHUNK_ATTEMPTS } from "../pipeline/chunking.js";
-import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS } from "./callAi.js";
+import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, JSON_RETRY_CORRECTION } from "./callAi.js";
 import { sleep } from "../../utils/sleep.js";
 import { logAiUsage } from "../usageLogger.js";
 
@@ -41,9 +41,17 @@ export async function regenerateSectionCore({ section, counts, isMultiSource = f
   let lastErr;
   for (let attempt = 1; attempt <= MAX_CHUNK_ATTEMPTS; attempt++) {
     try {
+      // This file has no truncation detection to disambiguate against (see
+      // callAi.js's isTruncated, used by chunkedGeneration.js's two retry
+      // loops but not here), so any parse failure here is tagged
+      // invalidJson unconditionally — worst case the correction is
+      // redundantly appended to a truncation-caused failure, which is
+      // harmless (it still correctly reminds the model to escape LaTeX
+      // carefully on the retry).
+      const correction = lastErr?.invalidJson ? JSON_RETRY_CORRECTION : "";
       const response = await callAi({
         system: buildRegenerateSystemPrompt(section, resolvedCounts, isMultiSource),
-        messages: [{ role: "user", text: buildRegenerateUserMessage({ video_title, subject, transcript }) }],
+        messages: [{ role: "user", text: buildRegenerateUserMessage({ video_title, subject, transcript }) + correction }],
         maxTokens: MAX_OUTPUT_TOKENS.section,
         timeoutMs: CALL_TIMEOUT_MS.section,
         label: `regenerating ${section}`,
@@ -54,7 +62,12 @@ export async function regenerateSectionCore({ section, counts, isMultiSource = f
       );
       logAiUsage(response, { ...ctx, kind: "regenerate" });
 
-      const data = extractJson(response.text);
+      let data;
+      try {
+        data = extractJson(response.text);
+      } catch (parseErr) {
+        throw Object.assign(new Error(`regenerating ${section}: invalid JSON (${parseErr.message})`), { invalidJson: true });
+      }
       return { key, value: validateSectionValue(section, data[key], resolvedCounts) };
     } catch (err) {
       lastErr = err;
