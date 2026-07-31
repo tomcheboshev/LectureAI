@@ -1,15 +1,21 @@
-"""Ties Stages 1-4 together into one end-to-end job: extract -> clean ->
-parse structure -> explain each chapter in parallel -> publish an event as
-each one completes. Everything up to this file is reusable stage logic;
-this is the orchestrator that actually runs when a job is submitted.
+"""Ties the pipeline stages together into one end-to-end job — Phase 1 scope
+only, per the redesign brief: Study Notes + Learning Path. Quiz/flashcards/
+practice/true-false/tutor/glossary/exam-prep/chat are deliberately NOT part
+of this flow yet (ai/generation.py's generate_assessment stays implemented
+and tested for that later phase, just not called here).
 
-Graceful degradation matches the proven Node soft-validation philosophy
-(packageValidator.js/recoveryManager.js): one chapter's explanation failing
-— whether a JSON/validation problem or a raw provider error — never fails
-the whole job on its own; it's reported via a chapter_failed event and the
-job still completes with whatever chapters succeeded. The whole job only
-fails when there's genuinely nothing to salvage: extraction/parsing itself
-failed (no usable document at all), or every single chapter failed.
+extract -> clean -> parse structure (Stages 1-2, zero AI) -> deterministic
+Study Notes per chapter (zero AI) -> AI enhancement of each chapter's prose
+in parallel, falling back to the deterministic notes on any failure ->
+deterministic Learning Path from the chapter hierarchy (zero AI).
+
+Reliability, per the brief's Step 16: a chapter's study notes ALWAYS exist
+(the deterministic builder can't fail) — AI enhancement is best-effort
+polish on top, never the only source of a chapter's content. This is a
+strictly stronger guarantee than the old "AI authors the chapter, and if
+that fails the chapter has nothing" design: the whole job now only fails
+when there's genuinely nothing to work with at all (extraction/parsing
+itself failed, or the document has zero chapters).
 """
 
 import asyncio
@@ -17,10 +23,12 @@ import base64
 import logging
 
 from ..ai.gemini_provider import GeminiProvider
-from ..ai.generation import AssessmentGenerationError, ChapterExplanationError, explain_chapter, generate_assessment
+from ..ai.generation import StudyNotesEnhancementError, enhance_chapter_prose
 from ..ai.retry import AiProviderError
 from ..pipeline.extraction import extract_source_text
-from ..pipeline.structure import parse_document
+from ..pipeline.learning_path import build_learning_path
+from ..pipeline.structure import Chapter, parse_document
+from ..pipeline.study_notes import render_chapter_markdown
 from ..pipeline.text_cleaning import clean_extracted_text
 from .events import EventBus
 from .models import JobEvent, JobStatus, SourceInput
@@ -46,33 +54,38 @@ def _resolve_source_type(filename: str, mime_type: str) -> str:
     raise ValueError(f"Cannot determine source type for '{filename}' ({mime_type})")
 
 
-async def _process_chapter(job_id: str, index: int, chapter, provider: GeminiProvider, event_bus: EventBus, semaphore: asyncio.Semaphore, abort_state: dict) -> dict:
-    """A chapter-level failure (bad JSON, missing fields, *or* a raw
-    provider error — network/timeout/quota/auth) must never cascade into
-    the whole job failing (asyncio.gather without return_exceptions would
-    otherwise propagate the first exception and cancel every other
-    in-flight chapter, exactly contradicting this pipeline's stated
-    graceful-degradation design). `abort_state` mirrors chunkedGeneration.js's
-    shared abortState pattern: once one chapter hits a genuinely PERMANENT
-    provider error (missing API key, quota exhaustion — something every
-    other chapter would fail identically against), every other
-    not-yet-started chapter skips immediately instead of each independently
-    burning a call against a problem already known to be unrecoverable."""
+async def _process_chapter(
+    job_id: str, index: int, chapter: Chapter, provider: GeminiProvider, event_bus: EventBus, semaphore: asyncio.Semaphore, abort_state: dict
+) -> dict:
+    """Always publishes usable study notes for this chapter — the
+    deterministic markdown is computed first and used as the fallback for
+    every failure path (an in-flight abort, a JSON/validation problem, or a
+    raw provider error). `abort_state` mirrors chunkedGeneration.js's shared
+    abortState pattern: once one chapter hits a genuinely PERMANENT provider
+    error (missing API key, quota exhaustion — something every other
+    chapter would fail identically against), every other not-yet-started
+    chapter skips its AI call immediately (still publishing its
+    deterministic notes) instead of each independently burning a call
+    against a problem already known to be unrecoverable."""
     async with semaphore:
+        deterministic_markdown = render_chapter_markdown(chapter)
+
         if abort_state.get("reason"):
-            return {"ok": False, "index": index, "error": f"skipped — {abort_state['reason']}"}
+            payload = {"index": index, "title": chapter.title, "markdown": deterministic_markdown, "enhanced": False}
+            await event_bus.publish(JobEvent(job_id=job_id, event="study_notes_ready", payload=payload))
+            return payload
 
         try:
-            explanation = await explain_chapter(chapter, provider=provider)
-            payload = {"index": index, **explanation}
-            await event_bus.publish(JobEvent(job_id=job_id, event="chapter_ready", payload=payload))
-            return {"ok": True, "index": index, **explanation}
-        except (ChapterExplanationError, AiProviderError) as err:
+            enhanced_chapter = await enhance_chapter_prose(chapter, provider=provider)
+            payload = {"index": index, "title": chapter.title, "markdown": render_chapter_markdown(enhanced_chapter), "enhanced": True}
+        except (StudyNotesEnhancementError, AiProviderError) as err:
             if isinstance(err, AiProviderError) and err.permanent:
                 abort_state["reason"] = str(err)
-            logger.warning(f"[job {job_id}] chapter {index} ('{chapter.title}') failed: {err}")
-            await event_bus.publish(JobEvent(job_id=job_id, event="chapter_failed", payload={"index": index, "error": str(err)}))
-            return {"ok": False, "index": index, "error": str(err)}
+            logger.warning(f"[job {job_id}] chapter {index} ('{chapter.title}') enhancement failed, keeping deterministic notes: {err}")
+            payload = {"index": index, "title": chapter.title, "markdown": deterministic_markdown, "enhanced": False}
+
+        await event_bus.publish(JobEvent(job_id=job_id, event="study_notes_ready", payload=payload))
+        return payload
 
 
 async def run_job(
@@ -97,6 +110,8 @@ async def run_job(
             cleaned_parts.append(clean_extracted_text(text))
 
         document = parse_document("\n\n".join(cleaned_parts))
+        if not document.chapters:
+            raise RuntimeError("No content could be extracted from the uploaded source(s).")
 
         semaphore = asyncio.Semaphore(CHAPTER_CONCURRENCY)
         abort_state: dict = {}
@@ -104,33 +119,14 @@ async def run_job(
             *(_process_chapter(job_id, i, chapter, provider, event_bus, semaphore, abort_state) for i, chapter in enumerate(document.chapters))
         )
 
-        # Matches recoveryManager.js's philosophy for its one always-critical
-        # section: if literally nothing usable came out (every chapter
-        # failed), the job has no content worth shipping and should be
-        # reported as failed, not "done" with an empty package. Any partial
-        # success — even one working chapter — still completes normally,
-        # the same graceful-degradation principle applied at the whole-job
-        # level instead of just the per-chapter level.
-        if not any(r["ok"] for r in chapter_results):
-            raise RuntimeError(abort_state.get("reason") or "Every chapter failed to generate.")
-
-        # Assessment is derived from the successful chapter explanations
-        # only — never raw text again (see prompt.py's build_distilled_summary).
-        # Matches the Node app's own deferred-assessment philosophy: teaching
-        # content alone is already a complete, useful package, so an
-        # assessment failure is reported but never fails the whole job.
-        assessment = None
-        successful_explanations = [r for r in chapter_results if r["ok"]]
-        try:
-            assessment = await generate_assessment(successful_explanations, provider=provider)
-            await event_bus.publish(JobEvent(job_id=job_id, event="assessment_ready", payload=assessment))
-        except (AssessmentGenerationError, AiProviderError) as err:
-            logger.warning(f"[job {job_id}] assessment generation failed: {err}")
-            await event_bus.publish(JobEvent(job_id=job_id, event="assessment_failed", payload={"error": str(err)}))
+        # Deterministic — built directly from the chapter hierarchy Stage 2
+        # already produced, zero AI, never re-analyzes the source document.
+        learning_path = [node.model_dump() for node in build_learning_path(document)]
+        await event_bus.publish(JobEvent(job_id=job_id, event="learning_path_ready", payload={"nodes": learning_path}))
 
         job_store.set_status(job_id, JobStatus.DONE)
         await event_bus.publish(
-            JobEvent(job_id=job_id, event="done", payload={"chapters": chapter_results, "keywords": document.keywords, "assessment": assessment})
+            JobEvent(job_id=job_id, event="done", payload={"chapters": chapter_results, "keywords": document.keywords, "learning_path": learning_path})
         )
     except Exception as err:
         logger.error(f"[job {job_id}] failed: {err}")

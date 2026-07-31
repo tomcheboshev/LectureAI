@@ -21,29 +21,28 @@ def txt_source(filename: str, text: str) -> SourceInput:
 
 
 class TestRunJob:
-    async def test_runs_extraction_through_explanation_and_marks_the_job_done(self):
+    async def test_runs_extraction_through_enhancement_and_marks_the_job_done(self):
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
 
         provider = AsyncMock()
-        provider.chat_complete.return_value = FakeResponse('{"title": "Stacks", "explanation": "A stack is LIFO.", "key_points": ["LIFO"]}')
+        provider.chat_complete.return_value = FakeResponse('{"paragraphs": ["A stack follows LIFO ordering."]}')
 
         source = txt_source("lecture.txt", "# Stacks\n\nA stack is a LIFO data structure.")
         await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
 
         assert job_store.get(job_id).status == JobStatus.DONE
-        # One call for the chapter explanation, one for assessment generation.
-        assert provider.chat_complete.call_count == 2
+        provider.chat_complete.assert_called_once()  # one enhancement call, no assessment call in Phase 1
 
-    async def test_publishes_running_chapter_ready_and_done_events_in_order(self):
+    async def test_publishes_running_study_notes_ready_learning_path_ready_and_done_events_in_order(self):
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
         queue = await event_bus.subscribe(job_id)
 
         provider = AsyncMock()
-        provider.chat_complete.return_value = FakeResponse('{"title": "Stacks", "explanation": "...", "key_points": ["a"]}')
+        provider.chat_complete.return_value = FakeResponse('{"paragraphs": ["Improved."]}')
 
         source = txt_source("lecture.txt", "# Stacks\n\nSome content about stacks.")
         await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
@@ -51,12 +50,7 @@ class TestRunJob:
         events = []
         while not queue.empty():
             events.append(queue.get_nowait().event)
-        # The mock's chapter-shaped response also stands in for the
-        # assessment call (same AsyncMock.return_value for every call) — it
-        # parses as valid JSON with none of the assessment fields, which
-        # soft-validates to an empty-but-"ok" assessment rather than an
-        # error, so assessment_ready (not assessment_failed) lands before done.
-        assert events == ["running", "chapter_ready", "assessment_ready", "done"]
+        assert events == ["running", "study_notes_ready", "learning_path_ready", "done"]
 
     async def test_combines_multiple_sources_and_processes_all_resulting_chapters(self):
         job_store = InMemoryJobStore()
@@ -64,7 +58,7 @@ class TestRunJob:
         job_id = job_store.create(owner_id="u1", package_id="p1")
 
         provider = AsyncMock()
-        provider.chat_complete.return_value = FakeResponse('{"title": "T", "explanation": "E", "key_points": ["k"]}')
+        provider.chat_complete.return_value = FakeResponse('{"paragraphs": ["Improved."]}')
 
         sources = [
             txt_source("a.txt", "# Chapter A\n\nContent A."),
@@ -72,10 +66,10 @@ class TestRunJob:
         ]
         await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
 
-        # 2 chapters + 1 assessment call.
-        assert provider.chat_complete.call_count == 3
+        # One enhancement call per chapter, no assessment call.
+        assert provider.chat_complete.call_count == 2
 
-    async def test_one_chapter_failing_does_not_fail_the_whole_job(self):
+    async def test_falls_back_to_deterministic_notes_when_enhancement_fails_for_one_chapter(self):
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
@@ -84,8 +78,7 @@ class TestRunJob:
         provider = AsyncMock()
         provider.chat_complete.side_effect = [
             FakeResponse("not valid json"),
-            FakeResponse('{"title": "B", "explanation": "E", "key_points": ["k"]}'),
-            FakeResponse("{}"),  # the assessment call, made after both chapters settle
+            FakeResponse('{"paragraphs": ["Improved content B."]}'),
         ]
 
         sources = [
@@ -94,13 +87,20 @@ class TestRunJob:
         ]
         await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
 
+        # The whole job still succeeds — a chapter's study notes always
+        # exist (deterministic), AI enhancement is best-effort polish on
+        # top, never the only source of content.
         assert job_store.get(job_id).status == JobStatus.DONE
         events = []
         while not queue.empty():
-            events.append(queue.get_nowait().event)
-        assert "chapter_failed" in events
-        assert "chapter_ready" in events
-        assert events[-1] == "done"
+            events.append(queue.get_nowait())
+        study_notes_events = [e for e in events if e.event == "study_notes_ready"]
+        assert len(study_notes_events) == 2
+        by_title = {e.payload["title"]: e.payload for e in study_notes_events}
+        assert by_title["Chapter A"]["enhanced"] is False
+        assert "Content A." in by_title["Chapter A"]["markdown"]  # deterministic notes, not an error placeholder
+        assert by_title["Chapter B"]["enhanced"] is True
+        assert events[-1].event == "done"
 
     async def test_marks_the_job_failed_when_extraction_itself_fails(self):
         job_store = InMemoryJobStore()
@@ -124,9 +124,8 @@ class TestRunJob:
         # Regression test: asyncio.gather without return_exceptions
         # propagates the FIRST exception and cancels every other in-flight
         # task — a raw AiProviderError (network/timeout/quota/auth, as
-        # opposed to ChapterExplanationError's JSON/validation failures)
-        # used to do exactly that, silently failing the whole job over one
-        # chapter's transient provider hiccup. Caught via live testing.
+        # opposed to StudyNotesEnhancementError's JSON/validation failures)
+        # used to do exactly that. Caught via live testing.
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
@@ -134,8 +133,7 @@ class TestRunJob:
         provider = AsyncMock()
         provider.chat_complete.side_effect = [
             AiProviderError("temporarily overloaded", status=503),
-            FakeResponse('{"title": "B", "explanation": "E", "key_points": ["k"]}'),
-            FakeResponse("{}"),  # the assessment call, made after both chapters settle
+            FakeResponse('{"paragraphs": ["Improved."]}'),
         ]
 
         sources = [txt_source("a.txt", "# Chapter A\n\nContent A."), txt_source("b.txt", "# Chapter B\n\nContent B.")]
@@ -143,30 +141,34 @@ class TestRunJob:
 
         assert job_store.get(job_id).status == JobStatus.DONE
 
-    async def test_a_permanent_provider_error_aborts_remaining_chapters_immediately(self):
+    async def test_a_permanent_provider_error_aborts_remaining_chapters_ai_calls_but_the_job_still_succeeds(self):
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
 
         provider = AsyncMock()
         # Every call fails identically (e.g. a missing API key) — the second
-        # chapter should be skipped via abort_state rather than redundantly
-        # calling the provider again against a known-permanent problem.
+        # chapter's AI call should be skipped via abort_state rather than
+        # redundantly calling the provider again against a known-permanent
+        # problem, but it should still get its deterministic study notes.
         provider.chat_complete.side_effect = AiProviderError("API key missing", permanent=True)
 
         sources = [txt_source("a.txt", "# Chapter A\n\nContent A."), txt_source("b.txt", "# Chapter B\n\nContent B.")]
         await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
 
-        # Both chapters "failed" overall (job has no usable content), but
-        # the provider should have been called far fewer times than if every
-        # chapter independently retried the same permanent failure — bounded
-        # concurrency (2) means both may already be in flight before the
-        # first one sets abort_state, so this asserts the ceiling, not an
-        # exact count.
-        assert job_store.get(job_id).status == JobStatus.FAILED
+        # Every chapter still has deterministic study notes, so the job
+        # succeeds — a stronger reliability guarantee than the old
+        # AI-authors-everything design, where this scenario failed the job.
+        assert job_store.get(job_id).status == JobStatus.DONE
+        # Bounded concurrency (2) means both chapters may already be in
+        # flight before the first one sets abort_state, so this asserts the
+        # ceiling, not an exact count.
         assert provider.chat_complete.call_count <= 2
 
-    async def test_marks_the_job_failed_when_every_chapter_fails(self):
+    async def test_the_job_still_succeeds_when_every_chapters_enhancement_fails(self):
+        # A strictly stronger guarantee than the old design: since study
+        # notes are always deterministic-first, a total AI outage degrades
+        # quality (no chapter gets AI polish) but never fails the job.
         job_store = InMemoryJobStore()
         event_bus = EventBus()
         job_id = job_store.create(owner_id="u1", package_id="p1")
@@ -177,36 +179,7 @@ class TestRunJob:
         source = txt_source("a.txt", "# Chapter A\n\nContent A.")
         await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
 
-        assert job_store.get(job_id).status == JobStatus.FAILED
-
-    async def test_generates_a_real_assessment_from_the_successful_chapters(self):
-        job_store = InMemoryJobStore()
-        event_bus = EventBus()
-        job_id = job_store.create(owner_id="u1", package_id="p1")
-        queue = await event_bus.subscribe(job_id)
-
-        assessment_json = (
-            '{"quiz": [{"question": "Q?", "options": ["a", "b"], "correctAnswer": "a", "explanation": "e"}], '
-            '"flashcards": [], "practice_tasks": [], "true_false_questions": []}'
-        )
-        provider = AsyncMock()
-        provider.chat_complete.side_effect = [
-            FakeResponse('{"title": "Stacks", "explanation": "E", "key_points": ["k"]}'),
-            FakeResponse(assessment_json),
-        ]
-
-        source = txt_source("lecture.txt", "# Stacks\n\nContent.")
-        await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
-
-        events = []
-        while not queue.empty():
-            events.append(queue.get_nowait())
-
-        assessment_event = next(e for e in events if e.event == "assessment_ready")
-        assert len(assessment_event.payload["quiz"]) == 1
-
-        done_event = next(e for e in events if e.event == "done")
-        assert done_event.payload["assessment"]["quiz"][0]["question"] == "Q?"
+        assert job_store.get(job_id).status == JobStatus.DONE
 
     async def test_raises_a_clear_error_for_a_source_with_no_content(self):
         job_store = InMemoryJobStore()
