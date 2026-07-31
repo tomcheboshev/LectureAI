@@ -1,7 +1,10 @@
+import time
+
 import httpx
 import pytest
 
 from lectureai_engine.ai.gemini_provider import GeminiProvider
+from lectureai_engine.ai.rate_limiter import RateLimiter
 from lectureai_engine.ai.retry import AiProviderError
 
 
@@ -138,6 +141,23 @@ class TestChatComplete:
             await provider.chat_complete(user_text="hi", max_tokens=10, json_mode=True)
 
         assert captured["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+    async def test_every_call_goes_through_the_rate_limiter(self):
+        # A 1-RPM, short-window limiter should make the second call wait for
+        # the window to clear instead of firing immediately — proves
+        # chat_complete actually calls rate_limiter.acquire(), not just that
+        # a RateLimiter object exists unused.
+        limiter = RateLimiter(rpm_limit=1, tpm_limit=100000, window_s=0.3)
+
+        async with _client_for(lambda request: _success_response("ok")) as client:
+            provider = GeminiProvider(client=client, rate_limiter=limiter)
+            await provider.chat_complete(user_text="first", max_tokens=10)
+
+            start = time.monotonic()
+            await provider.chat_complete(user_text="second", max_tokens=10)
+            elapsed = time.monotonic() - start
+
+        assert elapsed >= 0.2
 
     async def test_is_configured_reflects_the_api_key_env_var(self, monkeypatch):
         provider = GeminiProvider()

@@ -9,11 +9,22 @@ import re
 
 import httpx
 
+from .rate_limiter import RateLimiter
 from .retry import RETRYABLE_STATUSES, AiProviderError, with_retry
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_MODEL = "gemini-2.5-flash"
 DEFAULT_FALLBACK_MODEL = "gemini-2.5-flash-lite"
+
+# Rough, deliberately conservative ~4-chars/token heuristic — matches
+# openrouter.js's estimateTokensFromChars. Used only to feed the rate
+# limiter's TPM budget and is never a billing figure; the real prompt/
+# completion token counts come back in usageMetadata after the call.
+CHARS_PER_TOKEN = 4
+
+
+def estimate_tokens_from_chars(char_count: int) -> int:
+    return -(-max(char_count, 0) // CHARS_PER_TOKEN)  # ceil division
 
 
 class AiResponse:
@@ -108,9 +119,14 @@ class GeminiProvider:
     """Reads config lazily (at call time, not import time) so tests can set
     environment variables per-test without needing to reload the module."""
 
-    def __init__(self, client: httpx.AsyncClient | None = None):
+    def __init__(self, client: httpx.AsyncClient | None = None, rate_limiter: RateLimiter | None = None):
         self._client = client
         self._owns_client = client is None
+        # A limiter is always created (never None) so every call goes
+        # through the same admission gate whether or not a caller supplied
+        # one — matches callAi.js's "every single call, regardless of kind,
+        # passes through the global rate limiter" rule.
+        self._rate_limiter = rate_limiter or RateLimiter()
 
     def _config(self):
         api_key = os.environ.get("GEMINI_API_KEY")
@@ -126,6 +142,13 @@ class GeminiProvider:
         url = f"{base_url}/models/{model}:generateContent"
         headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
         body = _build_request_body(system=system, user_text=user_text, max_tokens=max_tokens, json_mode=json_mode)
+
+        # Blocks here (potentially for seconds) until the process-wide
+        # rate limiter has RPM/TPM budget for this call — see rate_limiter.py
+        # for why per-job concurrency caps alone aren't enough (multiple
+        # jobs' chapters can all be calling the provider at once).
+        input_chars = len(system or "") + len(user_text)
+        await self._rate_limiter.acquire(estimate_tokens_from_chars(input_chars) + max_tokens)
 
         async def call(_attempt):
             return await _fetch_json(client, url, body, timeout_s, headers)
