@@ -5,11 +5,23 @@ everywhere a section can be checked, instead of the same checks
 hand-duplicated per call site.
 """
 
+import math
+
 import regex
 
 
 def is_non_empty_string(v) -> bool:
     return isinstance(v, str) and len(v.strip()) > 0
+
+
+def _round_half_up(x: float) -> int:
+    """Python's builtin round() uses banker's rounding (round-half-to-even:
+    round(2.5) == 2), but the ported JS source uses Math.round(), which
+    always rounds .5 up (Math.round(2.5) === 3) — a real, silent divergence
+    for exactly the common default target of 5 (5*0.5 == 2.5). Only
+    non-negative inputs are ever passed here (counts/targets), so a plain
+    floor(x + 0.5) is a correct, minimal JS-compatible replacement."""
+    return math.floor(x + 0.5)
 
 
 def within_range(actual: int, target: int) -> bool:
@@ -18,8 +30,8 @@ def within_range(actual: int, target: int) -> bool:
     generous range around the target — this still catches a genuinely
     broken response (empty array, wildly off) without failing over the
     model producing 7 questions instead of the suggested 6."""
-    minimum = max(2, round(target * 0.5))
-    maximum = round(target * 1.6) + 3
+    minimum = max(2, _round_half_up(target * 0.5))
+    maximum = _round_half_up(target * 1.6) + 3
     return minimum <= actual <= maximum
 
 

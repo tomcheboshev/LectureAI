@@ -39,6 +39,17 @@ class TestWithinRange:
         assert within_range(1, 1) is False
         assert within_range(2, 1) is True
 
+    def test_rounds_a_half_up_matching_js_math_round_not_python_bankers_rounding(self):
+        # Regression: target=5 -> 5*0.5 == 2.5 exactly. Python's builtin
+        # round() rounds half-to-even (round(2.5) == 2), but the ported JS
+        # source uses Math.round(), which always rounds .5 up
+        # (Math.round(2.5) === 3) — so the true minimum for target=5 is 3,
+        # not 2. This is the single most common target value (the default
+        # assessment count), so getting this wrong silently accepts a
+        # too-small item count as "within range".
+        assert within_range(2, 5) is False
+        assert within_range(3, 5) is True
+
 
 class TestRepairItems:
     def test_keeps_items_that_satisfy_every_required_field(self):
