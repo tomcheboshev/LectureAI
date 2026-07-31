@@ -33,7 +33,8 @@ class TestRunJob:
         await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
 
         assert job_store.get(job_id).status == JobStatus.DONE
-        provider.chat_complete.assert_called_once()
+        # One call for the chapter explanation, one for assessment generation.
+        assert provider.chat_complete.call_count == 2
 
     async def test_publishes_running_chapter_ready_and_done_events_in_order(self):
         job_store = InMemoryJobStore()
@@ -50,7 +51,12 @@ class TestRunJob:
         events = []
         while not queue.empty():
             events.append(queue.get_nowait().event)
-        assert events == ["running", "chapter_ready", "done"]
+        # The mock's chapter-shaped response also stands in for the
+        # assessment call (same AsyncMock.return_value for every call) — it
+        # parses as valid JSON with none of the assessment fields, which
+        # soft-validates to an empty-but-"ok" assessment rather than an
+        # error, so assessment_ready (not assessment_failed) lands before done.
+        assert events == ["running", "chapter_ready", "assessment_ready", "done"]
 
     async def test_combines_multiple_sources_and_processes_all_resulting_chapters(self):
         job_store = InMemoryJobStore()
@@ -66,7 +72,8 @@ class TestRunJob:
         ]
         await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
 
-        assert provider.chat_complete.call_count == 2
+        # 2 chapters + 1 assessment call.
+        assert provider.chat_complete.call_count == 3
 
     async def test_one_chapter_failing_does_not_fail_the_whole_job(self):
         job_store = InMemoryJobStore()
@@ -78,6 +85,7 @@ class TestRunJob:
         provider.chat_complete.side_effect = [
             FakeResponse("not valid json"),
             FakeResponse('{"title": "B", "explanation": "E", "key_points": ["k"]}'),
+            FakeResponse("{}"),  # the assessment call, made after both chapters settle
         ]
 
         sources = [
@@ -127,6 +135,7 @@ class TestRunJob:
         provider.chat_complete.side_effect = [
             AiProviderError("temporarily overloaded", status=503),
             FakeResponse('{"title": "B", "explanation": "E", "key_points": ["k"]}'),
+            FakeResponse("{}"),  # the assessment call, made after both chapters settle
         ]
 
         sources = [txt_source("a.txt", "# Chapter A\n\nContent A."), txt_source("b.txt", "# Chapter B\n\nContent B.")]
@@ -169,6 +178,35 @@ class TestRunJob:
         await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
 
         assert job_store.get(job_id).status == JobStatus.FAILED
+
+    async def test_generates_a_real_assessment_from_the_successful_chapters(self):
+        job_store = InMemoryJobStore()
+        event_bus = EventBus()
+        job_id = job_store.create(owner_id="u1", package_id="p1")
+        queue = await event_bus.subscribe(job_id)
+
+        assessment_json = (
+            '{"quiz": [{"question": "Q?", "options": ["a", "b"], "correctAnswer": "a", "explanation": "e"}], '
+            '"flashcards": [], "practice_tasks": [], "true_false_questions": []}'
+        )
+        provider = AsyncMock()
+        provider.chat_complete.side_effect = [
+            FakeResponse('{"title": "Stacks", "explanation": "E", "key_points": ["k"]}'),
+            FakeResponse(assessment_json),
+        ]
+
+        source = txt_source("lecture.txt", "# Stacks\n\nContent.")
+        await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
+
+        events = []
+        while not queue.empty():
+            events.append(queue.get_nowait())
+
+        assessment_event = next(e for e in events if e.event == "assessment_ready")
+        assert len(assessment_event.payload["quiz"]) == 1
+
+        done_event = next(e for e in events if e.event == "done")
+        assert done_event.payload["assessment"]["quiz"][0]["question"] == "Q?"
 
     async def test_raises_a_clear_error_for_a_source_with_no_content(self):
         job_store = InMemoryJobStore()

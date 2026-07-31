@@ -17,7 +17,7 @@ import base64
 import logging
 
 from ..ai.gemini_provider import GeminiProvider
-from ..ai.generation import ChapterExplanationError, explain_chapter
+from ..ai.generation import AssessmentGenerationError, ChapterExplanationError, explain_chapter, generate_assessment
 from ..ai.retry import AiProviderError
 from ..pipeline.extraction import extract_source_text
 from ..pipeline.structure import parse_document
@@ -114,8 +114,24 @@ async def run_job(
         if not any(r["ok"] for r in chapter_results):
             raise RuntimeError(abort_state.get("reason") or "Every chapter failed to generate.")
 
+        # Assessment is derived from the successful chapter explanations
+        # only — never raw text again (see prompt.py's build_distilled_summary).
+        # Matches the Node app's own deferred-assessment philosophy: teaching
+        # content alone is already a complete, useful package, so an
+        # assessment failure is reported but never fails the whole job.
+        assessment = None
+        successful_explanations = [r for r in chapter_results if r["ok"]]
+        try:
+            assessment = await generate_assessment(successful_explanations, provider=provider)
+            await event_bus.publish(JobEvent(job_id=job_id, event="assessment_ready", payload=assessment))
+        except (AssessmentGenerationError, AiProviderError) as err:
+            logger.warning(f"[job {job_id}] assessment generation failed: {err}")
+            await event_bus.publish(JobEvent(job_id=job_id, event="assessment_failed", payload={"error": str(err)}))
+
         job_store.set_status(job_id, JobStatus.DONE)
-        await event_bus.publish(JobEvent(job_id=job_id, event="done", payload={"chapters": chapter_results, "keywords": document.keywords}))
+        await event_bus.publish(
+            JobEvent(job_id=job_id, event="done", payload={"chapters": chapter_results, "keywords": document.keywords, "assessment": assessment})
+        )
     except Exception as err:
         logger.error(f"[job {job_id}] failed: {err}")
         job_store.set_status(job_id, JobStatus.FAILED)
