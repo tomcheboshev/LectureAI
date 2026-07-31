@@ -32,11 +32,20 @@ function extractKeywordsFallback(text) {
 // removed classify-only AI call used to produce structurally, minus
 // per-block type classification (nothing downstream reads block type
 // today; see the design spec's Decision 1).
+// A layout-extracted section can legitimately have no body text at all — a
+// title-only slide, two headings with nothing between them, a section
+// divider — and StructuredLectureSchema's Block.text is `required: true`
+// (an empty string still fails Mongoose's required check). Only emit a
+// block when there's real content; an empty `blocks: []` is schema-valid
+// and honestly represents "this section has a title but no body," rather
+// than crashing the whole save over one contentless section among possibly
+// hundreds (a dense slide deck/PDF easily has 100+ layout-detected
+// sections — this failed in practice on exactly that kind of document).
 function chaptersFromKnownSections(knownSections) {
   return knownSections.map((section) => ({
     title: section.title,
     order: section.order,
-    sections: [{ title: section.title, order: 0, blocks: [{ type: "prose", text: section.text }] }],
+    sections: [{ title: section.title, order: 0, blocks: section.text?.trim() ? [{ type: "prose", text: section.text }] : [] }],
   }));
 }
 
@@ -44,11 +53,14 @@ function chaptersFromKnownSections(knownSections) {
 // deterministic path whenever no rule-based layout signal is available
 // (txt/md/srt/vtt/youtube, multi-file uploads, or a single-file layout
 // extractor that found no usable headings/threw). Never blocks the upload.
+// Same empty-text guard as chaptersFromKnownSections above, for the same
+// reason — defensive here since cleanedText should always be non-empty by
+// the time this is called, but never worth risking a save failure over.
 function singleBlockFallback(cleanedText) {
   return {
     title: "Full material",
     order: 0,
-    sections: [{ title: null, order: 0, blocks: [{ type: "prose", text: cleanedText }] }],
+    sections: [{ title: null, order: 0, blocks: cleanedText?.trim() ? [{ type: "prose", text: cleanedText }] : [] }],
   };
 }
 

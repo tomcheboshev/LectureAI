@@ -52,6 +52,58 @@ describe("buildStructuredLecture", () => {
     expect(doc._id).toBe("sl1");
   });
 
+  it("gives a section with no body text an empty blocks array instead of a block with empty text", async () => {
+    // Regression: a title-only slide / a heading with nothing before the
+    // next one produces a knownSection with text: "" — StructuredLecture's
+    // Block.text schema field is required:true, and an empty string still
+    // fails that check, so a document with many such sections (a dense
+    // slide deck/PDF easily has 100+) failed to save entirely.
+    extractDocxStructure.mockResolvedValue([
+      { title: "Section Divider", order: 0, text: "" },
+      { title: "Real Content", order: 1, text: "Actual body text here." },
+    ]);
+
+    const doc = await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Actual body text here.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chapters: [
+          { title: "Section Divider", order: 0, sections: [{ title: "Section Divider", order: 0, blocks: [] }] },
+          {
+            title: "Real Content",
+            order: 1,
+            sections: [{ title: "Real Content", order: 0, blocks: [{ type: "prose", text: "Actual body text here." }] }],
+          },
+        ],
+      })
+    );
+    expect(doc._id).toBe("sl1");
+  });
+
+  it("gives a whitespace-only section an empty blocks array too, not a block with whitespace text", async () => {
+    extractDocxStructure.mockResolvedValue([{ title: "Blank", order: 0, text: "   \n  " }]);
+
+    await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "content",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chapters: [{ title: "Blank", order: 0, sections: [{ title: "Blank", order: 0, blocks: [] }] }],
+      })
+    );
+  });
+
   it("falls back to a single unstructured block when the layout extractor finds no usable headings", async () => {
     extractDocxStructure.mockResolvedValue(null);
 
