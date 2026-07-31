@@ -718,6 +718,7 @@ export default {
       buildingDefault: "Building your study package…",
       connectionTrouble: "Having trouble reaching the server — still trying in the background.",
       reconnected: "Connection restored.",
+      packageGone: "This study package no longer exists. It may have been deleted, or the link is out of date.",
     },
     backToDashboard: "Dashboard",
     header: {

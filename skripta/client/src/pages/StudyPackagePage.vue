@@ -669,6 +669,20 @@ async function pollStatus() {
     }
   } catch (e) {
     if (unmounted) return;
+    // A 404 mid-poll means the package itself is gone (soft-deleted, or —
+    // formerly — orphaned by the dedup-clone bug that deleted the
+    // placeholder doc out from under an id the client already had; see
+    // services/structuredLecture.js's updatePackageWithClonedContent).
+    // Either way, retrying this id forever behind an ever-more-worrying
+    // "connection trouble" toast is actively misleading — the server is
+    // reachable and answering correctly, this specific id just isn't there
+    // anymore. Stop polling and say so plainly instead of pretending it's a
+    // transient network blip.
+    if (e.status === 404) {
+      stopPolling();
+      error.value = t("studyPackage.progress.packageGone");
+      return;
+    }
     pollFailureCount++;
     if (pollFailureCount === POLL_BACKOFF_THRESHOLD) {
       toast.error(t("studyPackage.progress.connectionTrouble"));

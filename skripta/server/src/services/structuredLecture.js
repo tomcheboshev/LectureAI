@@ -27,16 +27,18 @@ export async function findClonablePackage({ owner, structuredLectureId }) {
     .lean();
 }
 
-// Clones a completed sibling package's full generated content into a new
-// document for `owner` — same field-spread pattern the existing
-// POST /:id/duplicate route already uses (routes/packages.js), reused here
-// instead of re-implemented, since "reuse an existing package's content" is
-// exactly what that route already does for a different trigger (manual
-// duplicate vs. automatic dedup match).
-export async function cloneCompletedPackage({ original, owner }) {
-  const { _id, createdAt, updatedAt, ...rest } = original;
-  return StudyPackage.create({
-    ...rest,
-    owner,
-  });
+// Copies a completed sibling package's full generated content ONTO an
+// existing document (the "queued" placeholder already created for the
+// current request, whose id the client already has and is already
+// polling/displaying) — an in-place update, not a new document. This used
+// to create a brand-new StudyPackage via StudyPackage.create() and delete
+// the placeholder, which silently orphaned the id the client had already
+// navigated to (see the 2026-08 "package 404s right after upload"
+// incident) — nothing ever told the client to follow the new id. Updating
+// in place means the client's next status poll just sees the SAME id
+// transition from generating to completed, exactly like the normal
+// (non-deduped) generation path.
+export async function updatePackageWithClonedContent({ id, original }) {
+  const { _id, createdAt, updatedAt, owner, ...rest } = original;
+  await StudyPackage.updateOne({ _id: id }, { $set: rest });
 }

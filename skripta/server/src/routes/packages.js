@@ -17,7 +17,7 @@ import {
 import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS, buildCombinedSourceText } from "../prompt/index.js";
 import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/textCleaning.js";
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
-import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
+import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, updatePackageWithClonedContent } from "../services/structuredLecture.js";
 import { buildStructuredLecture } from "../ai/pipeline/buildStructuredLecture.js";
 import {
   extractYoutubeVideoId,
@@ -288,11 +288,14 @@ async function markFailed(id, err, fallback) {
 // continues as normal.
 //
 // A dedup match reuses the SIBLING's StructuredLecture (no rebuild needed)
-// but still creates a genuinely new StudyPackage document for THIS request
-// (via cloneCompletedPackage) — two separate uploads of the same content by
-// the same user each get their own package in their dashboard, matching
-// how /duplicate already behaves, rather than silently redirecting one
-// upload into the other's existing package id.
+// and copies its completed content ONTO the placeholder "queued" doc
+// already created for THIS request, in place — the id already sent to the
+// client (and already being polled/displayed) never changes. This used to
+// create a genuinely new StudyPackage document and delete the placeholder,
+// which orphaned the id the client had already navigated to with nothing
+// telling it to follow the new one — a real bug (packages 404ing right
+// after upload whenever the same content was uploaded twice), not a
+// deliberate design choice.
 async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fileBuffer, isSingleFile }) {
   const contentHash = hashCleanedText(cleanedText);
   const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash });
@@ -300,10 +303,9 @@ async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fil
     const clonable = await findClonablePackage({ owner: ownerId, structuredLectureId: existing._id });
     if (clonable) {
       logStage(id, "Duplicate content detected — reusing existing study package instead of regenerating");
-      const clone = await cloneCompletedPackage({ original: clonable, owner: ownerId });
-      await StudyPackage.deleteOne({ _id: id }); // discard the placeholder "queued" doc created for this request
+      await updatePackageWithClonedContent({ id, original: clonable });
       recordActivity(ownerId, "packagesGenerated");
-      return { cloned: true, clonedPackageId: clone._id };
+      return { cloned: true };
     }
   }
 

@@ -18,13 +18,13 @@ vi.mock("../models/StructuredLecture.js", () => ({ default: { findOne: vi.fn() }
 vi.mock("../models/StudyPackage.js", () => ({
   default: {
     findOne: vi.fn(() => ({ select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), lean: vi.fn() })),
-    create: vi.fn(),
+    updateOne: vi.fn(),
   },
 }));
 
 import StructuredLecture from "../models/StructuredLecture.js";
 import StudyPackage from "../models/StudyPackage.js";
-import { findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "./structuredLecture.js";
+import { findDuplicateStructuredLecture, findClonablePackage, updatePackageWithClonedContent } from "./structuredLecture.js";
 
 describe("findDuplicateStructuredLecture", () => {
   it("queries by owner + contentHash", async () => {
@@ -48,13 +48,17 @@ describe("findClonablePackage", () => {
   });
 });
 
-describe("cloneCompletedPackage", () => {
-  it("spreads the original's fields onto a new document for the new owner, dropping _id/createdAt/updatedAt", async () => {
-    StudyPackage.create.mockResolvedValue({ _id: "new1" });
-    const original = { _id: "old1", createdAt: new Date(), updatedAt: new Date(), owner: "u1", summary: [{ x: 1 }], status: "completed" };
+describe("updatePackageWithClonedContent", () => {
+  it("updates the existing placeholder doc in place, dropping _id/createdAt/updatedAt/owner from the $set", async () => {
+    const original = { _id: "sibling1", createdAt: new Date(), updatedAt: new Date(), owner: "u1", summary: [{ x: 1 }], status: "completed" };
 
-    await cloneCompletedPackage({ original, owner: "u2" });
+    await updatePackageWithClonedContent({ id: "placeholder1", original });
 
-    expect(StudyPackage.create).toHaveBeenCalledWith({ owner: "u2", summary: [{ x: 1 }], status: "completed" });
+    // The id updated is the PLACEHOLDER's id (already sent to the client),
+    // never the sibling's id — this is the entire point of the fix: the
+    // client's id never changes. owner is excluded from the $set so the
+    // placeholder's own ownership is never touched by content that came
+    // from (necessarily) the same owner's sibling package.
+    expect(StudyPackage.updateOne).toHaveBeenCalledWith({ _id: "placeholder1" }, { $set: { summary: [{ x: 1 }], status: "completed" } });
   });
 });
