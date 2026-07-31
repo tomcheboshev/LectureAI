@@ -18,7 +18,13 @@ const FIXED_PATTERNS = [
   { name: "Generic private key block", re: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { name: "AWS access key id", re: /AKIA[0-9A-Z]{16}/ },
   { name: "OpenRouter API key", re: /sk-or-v1-[0-9a-f]{20,}/ },
-  { name: "Resend API key", re: /re_[0-9a-zA-Z_]{20,}/ },
+  // Requires at least one digit in the suffix — a real Resend key is a
+  // high-entropy random string and virtually always contains one; without
+  // this, the bare pattern also matches any long snake_case identifier or
+  // English phrase containing "re_" (e.g. a test name like
+  // "...wire_format_with_bytes_field" contains "re_format_with_bytes_field",
+  // a real false positive this project hit in practice).
+  { name: "Resend API key", re: /re_(?=[0-9a-zA-Z_]*[0-9])[0-9a-zA-Z_]{20,}/ },
 ];
 
 // The general fallback for a `SOMETHING_SECRET`/`_KEY`/`_TOKEN`/`_PASSWORD`
