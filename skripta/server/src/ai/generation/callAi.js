@@ -18,14 +18,15 @@ import { estimateTokensFromChars } from "../provider/openrouter.js";
 // a long-running call doesn't tie up a client — but meaningfully bounded so
 // one call can't both run long AND have unlimited room to make that worse.
 //
-// SPEED: `teaching` and `assessment` replace the old monolithic `full`/
-// `synthesis` ceilings (16000 tokens each, generated serially in one
-// response) — fullGeneration.js and chunkedGeneration.js now fire both
-// halves as parallel calls (see their own comments), so each half only
-// needs to cover its own, smaller share of the total content. Token
-// generation is roughly linear in count, so halving the per-call ceiling
-// and running the two calls concurrently cuts real wall-clock time by
-// close to half, not just the ceiling. `chunk` generates only a handful of
+// SPEED: `teaching` and `assessment` replace an old monolithic `full`/
+// `synthesis` ceiling (16000 tokens, generated serially in one response) —
+// each half now only needs to cover its own, smaller share of the total
+// content, which is a real per-call speedup on its own regardless of
+// whether the two halves run together. They do NOT currently run in
+// parallel: `fullGeneration.js` fires TEACHING at upload time and defers
+// ASSESSMENT to its own on-demand call later (see that file's header
+// comment) — deferring the whole second call, not running it concurrently,
+// is the actual current speed lever. `chunk` generates only a handful of
 // summary chapters for one piece of source text; `section` regenerates
 // exactly one section.
 export const MAX_OUTPUT_TOKENS = { teaching: 9000, assessment: 9000, section: 8000, explain: 1536, image: 2048, chunk: 7000 };

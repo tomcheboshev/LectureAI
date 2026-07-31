@@ -71,12 +71,12 @@ When a diagram genuinely helps show THIS chapter's structure (automata, trees/gr
 
 // Runs first, silently, before any content is written. Downstream rules
 // (CODE_PLAYGROUND_RULE, ADAPTIVE_PRACTICE_RULE, DIAGRAM_RULES) all key off
-// this same classification, but since TEACHING and ASSESSMENT run as two
-// INDEPENDENT parallel calls (see fullGeneration.js/chunkedGeneration.js),
-// there's no shared state between them — each prompt that needs the
-// classification re-derives it itself from the same source material rather
-// than depending on the other call's output, so no extra round-trip is
-// needed and both calls stay in sync in practice.
+// this same classification. Only included in the TEACHING/TEACHING-synthesis
+// prompts, which always run before ASSESSMENT (deferred, on demand — see
+// fullGeneration.js's header comment) — ASSESSMENT never re-derives this
+// itself; it receives TEACHING's already-determined category directly (see
+// ADAPTIVE_PRACTICE_RULE's own comment), so there's exactly one
+// classification per generation, not one per call.
 export const MATERIAL_CLASSIFICATION_RULE = `### MATERIAL CLASSIFICATION (decide this first, silently, before writing anything else)
 Determine which ONE category best describes this material: Programming, Computer Science Theory, Mathematics, Physics, Chemistry, Biology, English, History, Business, Economics, Law, Medicine, or Other. Set \`metadata.material_category\` to this exact category string. This decision then governs every downstream call in this response — which chapters get a \`code_examples\` entry, which diagrams genuinely apply, and how much domain-specific enrichment to add. When a course spans two areas, pick whichever one determines the material's actual graded skill (e.g. a database course with some math in it is "Programming" or "Computer Science Theory", not "Mathematics").`;
 

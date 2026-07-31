@@ -15,10 +15,11 @@ MongoDB, Stripe, OpenRouter, and Resend — the frontend never calls any of thos
 ```
 npm run dev      # node --watch src/index.js — restarts on file change
 npm run start    # node src/index.js — no watch, for production
+npm test         # vitest run — see the Testing section below
 ```
 
-There is no test runner, linter, or formatter configured (no `test`/`lint` script, no such dependencies) —
-there's nothing else to run. `node --watch` is used in place of `nodemon`.
+`node --watch` is used in place of `nodemon`. There is still no linter/formatter configured (no `lint`
+script, no such dependencies) — match the surrounding code's style by hand.
 
 **Required to boot at all**: `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` — the process throws on startup if
 either is missing. `MONGODB_URI` defaults to `mongodb://127.0.0.1:27017/Study` if unset. Everything else
@@ -233,15 +234,21 @@ existing patterns for anything that should be auditable or debuggable after the 
   concurrency.js`'s `runWithConcurrency(items, limit, worker)` is the shared implementation, used by chunk
   summarization and section recovery. Use it for any new "fan out N AI calls from one request" need instead
   of a raw unbounded `Promise.all`.
-- **Parallel TEACHING/ASSESSMENT calls** (see AI Generation Pipeline step 5) is the main generation-speed
-  lever that's already been pulled — before adding new speed optimizations, confirm you're not
-  reintroducing a serial call where a parallel path already exists.
+- **Deferred ASSESSMENT generation** (see AI Generation Pipeline step 5 — TEACHING at upload time,
+  ASSESSMENT later on demand, not run together at all) is the main generation-speed lever that's already
+  been pulled — before adding new speed optimizations, confirm you're not reintroducing an eager
+  everything-at-once call where the deferred or chunked path already exists.
 
 ## Testing
 
-No test suite exists in this repository (no `*.test.js`, `*.spec.js`, `__tests__/`, or Jest/Vitest
-config/dependency). Don't reference test commands that don't exist. If asked to add tests, this is a
-greenfield decision (framework choice included), not "run the existing suite."
+A real Vitest suite exists (`"test": "vitest run"` in `package.json`, `*.test.js` files next to the modules
+they cover across `routes/`, `services/`, `models/`, `middleware/`, and `ai/`) — this claim was previously
+stale and said no test suite existed at all; trust `npx vitest run` over any older documentation that says
+otherwise. Run `npx vitest run` (from `server/`) before treating a change to `ai/`, `routes/`, or `services/`
+as complete. There is still no linter/formatter configured — match the surrounding code's style by hand.
+New deterministic logic (prompt composition, chunking, output formatting, retry classification) should get
+real Vitest coverage following the existing `describe`/`it` pattern in neighboring `*.test.js` files, not be
+left untested on the assumption that "this repo doesn't do tests."
 
 ## Code Standards
 

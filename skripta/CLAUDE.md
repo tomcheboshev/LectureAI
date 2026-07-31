@@ -20,8 +20,9 @@ from this root only for local development. There is no npm-workspaces/monorepo t
 `package.json` and lockfile and is deployed independently (see **Deployment** below).
 
 **Current maturity, read literally from what's in the repo:** real, fully-wired JWT auth, OAuth (Google/
-GitHub), Stripe billing, and Resend email — but no test suite, no lint/format config, and no CI/CD or
-deployment config (Dockerfile, CI workflow, etc.) exist anywhere in the repo. Two "Proposed" (not yet
+GitHub), Stripe billing, and Resend email; `server/` has a real Vitest test suite (`npm test` from
+`server/`) — but `client/` has no test suite, neither side has lint/format config, and no CI/CD or
+deployment config (Dockerfile, CI workflow, etc.) exists anywhere in the repo. Two "Proposed" (not yet
 implemented) ADRs in `docs/adr/` describe known scaling gaps — read those before touching the areas they
 cover:
 - **`docs/adr/0001-durable-job-queue.md`** — background generation currently runs on an in-process priority
@@ -89,11 +90,15 @@ in `client/CLAUDE.md`.
    subject-specific content (code playgrounds, adaptive practice style, diagram types) is only generated
    when it's actually relevant — never forced onto unrelated material.
 6. **Generation** (`ai/generation/`) — for typical inputs, one **TEACHING** call (summary/concepts/notes,
-   the only half that sees images) and one **ASSESSMENT** call (quiz/flashcards/practice/etc., text-only)
-   run **in parallel** via `Promise.allSettled` — this halves wall-clock generation time versus one call
-   producing everything serially, and if one half fails, the other's real content is kept rather than
-   discarded. Large multi-file inputs instead go through a chunked path: per-source chapter generation,
-   then a synthesis step that reuses the same teaching/assessment parallel split.
+   the only half that sees images) runs at upload time; the package reaches `status: "completed"` as soon as
+   that one call finishes, so the user can start reading immediately. The **ASSESSMENT** half (quiz/
+   flashcards/practice/etc., text-only) is deliberately **deferred** — generated later, on demand, the first
+   time the user opens a tab that needs it, deriving from the already-saved TEACHING summary (never the raw
+   transcript again) rather than running in parallel with it. This replaced an earlier parallel two-call
+   design specifically because deferring ASSESSMENT means a much smaller, cheaper on-demand call instead of
+   always paying for both halves up front. Large multi-file inputs instead go through a chunked path:
+   per-source chapter generation, then a TEACHING-only synthesis step; ASSESSMENT for a chunked-path package
+   goes through the exact same deferred, on-demand route.
 7. **Validation** (`ai/pipeline/packageValidator.js`) — every AI response is soft-validated per section,
    never hard-thrown on a single bad field.
 8. **Repair** (`ai/pipeline/recoveryManager.js`) — sections that fail validation are regenerated
@@ -128,7 +133,8 @@ on 429/5xx) are documented in `server/CLAUDE.md` — that's where you'll be work
 ## Performance Rules
 
 What's already in place — extend these patterns rather than inventing new ones:
-- **Parallel AI calls** (TEACHING/ASSESSMENT split) instead of one long serial call — see AI Pipeline above.
+- **Deferred ASSESSMENT generation** (TEACHING at upload time, ASSESSMENT later on demand) instead of one
+  long serial call producing everything up front — see AI Pipeline above.
 - **Bounded concurrency** everywhere multiple AI calls can fire from one request (chunk summarization,
   section recovery) via the shared `runWithConcurrency` helper — never fire an unbounded `Promise.all` over
   a user-controlled list size.
@@ -164,9 +170,10 @@ Pinia store state.
 
 ## Coding Standards
 
-- **No test suite, no lint/format config exist anywhere in this repo.** Don't invoke `npm test`, `npm run
-  lint`, or similar — they don't exist. Match the surrounding code's existing style by hand; there's no
-  tool enforcing it.
+- **`server/` has a real Vitest suite** (`npm test` → `vitest run`, `*.test.js` files next to the modules
+  they cover) — this file previously claimed no test suite existed anywhere; that was stale. `client/` still
+  has no test suite, and neither side has lint/format config — match the surrounding code's existing style
+  by hand for anything a tool doesn't enforce.
 - **ESM throughout the backend** (`"type": "module"` in `server/package.json`) — no `require()`.
 - **Comments explain *why*, not *what*** — this codebase's existing comments consistently document a
   non-obvious constraint or the reason a design choice was made (e.g. why a call is split in two, why a
@@ -181,9 +188,10 @@ Pinia store state.
 - A study package should read like a premium interactive textbook (Notion/GitBook/NotebookLM-grade), not a
   plain AI summary — and only include the widgets (code playground, diagrams) that are actually relevant to
   the uploaded material's subject.
-- Generation should stay fast — the parallel-call architecture exists specifically because a single serial
-  call was the dominant latency cost; don't reintroduce serial AI calls where a parallel or chunked path
-  already exists.
+- Generation should stay fast — deferring ASSESSMENT to an on-demand call exists specifically because
+  generating a full package up front was the dominant latency cost; don't reintroduce an eager,
+  everything-at-once call where the deferred or chunked path already exists.
 - Keep the codebase's actual maturity honest in any documentation you write or update: this is a working,
-  fully-authenticated, billed SaaS with no test suite, no CI, and no deployment automation yet — don't
-  describe capabilities (deployment pipelines, multi-instance scaling, automated testing) that don't exist.
+  fully-authenticated, billed SaaS with a real Vitest backend test suite (see `server/CLAUDE.md`'s Testing
+  section) but no CI and no deployment automation yet — don't describe capabilities (deployment pipelines,
+  multi-instance scaling) that don't exist, and don't claim testing doesn't exist when it does.

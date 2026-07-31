@@ -162,9 +162,10 @@ export function buildSummaryChunkUserMessage({ video_title, subject, source, ima
   ${source.extracted_text}`;
 }
 
-// SPEED: same two-way split as the full path (see TEACHING_SYSTEM_PROMPT
-// above) — the synthesis step runs its TEACHING half and ASSESSMENT half as
-// two parallel calls instead of one call producing everything serially.
+// SPEED: same deferred split as the full path (see TEACHING_SYSTEM_PROMPT's
+// comment above) — this synthesis step produces only the TEACHING half;
+// ASSESSMENT_SYNTHESIS_SYSTEM_PROMPT below runs later, on demand, never
+// together with this one in the same request.
 const TEACHING_SYNTHESIS_SYSTEM_PROMPT = [
   AI_ROLE,
   SOURCE_INTEGRITY_RULE,

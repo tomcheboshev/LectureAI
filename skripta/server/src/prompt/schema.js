@@ -176,12 +176,12 @@ export const CHUNK_JSON_STRUCTURE = `Return ONLY this JSON object — nothing el
 
 // ----------------------------------------------------------------------------
 // SPEED: the full-package and synthesis calls are each split into two
-// INDEPENDENT calls run in parallel (see ai/generation/fullGeneration.js and
-// chunkedGeneration.js) instead of one call producing everything serially.
-// A single request generating ~16k output tokens is slow purely because
-// token generation is roughly linear in count — splitting the same total
-// work into two calls that run concurrently cuts wall-clock time by nearly
-// half without reducing what's generated. TEACHING carries the
+// SEPARATE schemas/calls (see ai/generation/fullGeneration.js and
+// chunkedGeneration.js) instead of one call producing everything serially —
+// but they run DEFERRED, not in parallel: TEACHING generates at upload time
+// (package reaches `status: "completed"` as soon as it finishes) and
+// ASSESSMENT is generated later, on demand, deriving from TEACHING's saved
+// summary rather than the raw transcript again. TEACHING carries the
 // explanatory/reference content (and, on the full path, the images);
 // ASSESSMENT carries the practice/testing content, which never needs to see
 // embedded images.
