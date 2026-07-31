@@ -30,8 +30,8 @@
     </div>
 
     <div v-if="example.time_complexity || example.space_complexity" class="flex flex-wrap gap-2 px-4 pt-3">
-      <span v-if="example.time_complexity" class="complexity-badge">⏱ <span v-html="renderLatexText(example.time_complexity)"></span></span>
-      <span v-if="example.space_complexity" class="complexity-badge">💾 <span v-html="renderLatexText(example.space_complexity)"></span></span>
+      <span v-if="example.time_complexity" class="complexity-badge"><ClockIcon class="w-3.5 h-3.5" /> <span v-html="renderLatexText(example.time_complexity)"></span></span>
+      <span v-if="example.space_complexity" class="complexity-badge"><CircleStackIcon class="w-3.5 h-3.5" /> <span v-html="renderLatexText(example.space_complexity)"></span></span>
     </div>
 
     <div class="px-4 py-3 flex flex-col gap-2.5">
@@ -45,7 +45,7 @@
         </div>
       </div>
 
-      <InfoCard v-if="example.common_mistakes?.length" variant="mistake" icon="❌" :title="t('studyPackage.chapter.commonMistakes')">
+      <InfoCard v-if="example.common_mistakes?.length" variant="mistake" :icon="XCircleIcon" :title="t('studyPackage.chapter.commonMistakes')">
         <ul class="list-disc list-inside space-y-1">
           <li v-for="x in example.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
         </ul>
@@ -67,6 +67,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { CodeBracketIcon, PlayIcon } from "@heroicons/vue/24/solid";
+import { ClockIcon, CircleStackIcon, XCircleIcon } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
 import { useToastStore } from "../stores/toast.js";
 import { highlightCode } from "../composables/useMarkdown.js";

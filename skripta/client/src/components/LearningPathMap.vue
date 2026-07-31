@@ -31,14 +31,14 @@
     </div>
 
     <!-- Learning objectives -->
-    <InfoCard v-if="objectives?.length" variant="concept" icon="🎯" :title="t('studyPackage.path.objectives')">
+    <InfoCard v-if="objectives?.length" variant="concept" :icon="FlagIcon" :title="t('studyPackage.path.objectives')">
       <ul class="list-disc list-inside space-y-1">
         <li v-for="o in objectives" :key="o" v-html="renderLatexText(o)"></li>
       </ul>
     </InfoCard>
 
     <!-- Prerequisites -->
-    <InfoCard v-if="prerequisites?.length" variant="info" icon="📋" :title="t('studyPackage.learningPath.before')">
+    <InfoCard v-if="prerequisites?.length" variant="info" :icon="ClipboardDocumentListIcon" :title="t('studyPackage.learningPath.before')">
       <ul class="list-disc list-inside space-y-1">
         <li v-for="p in prerequisites" :key="p" v-html="renderLatexText(p)"></li>
       </ul>
@@ -73,7 +73,7 @@
           <div v-if="progress.isUnlocked(i)" class="flex flex-wrap gap-2">
             <button
               class="inline-flex items-center gap-1 rounded-lg border-2 border-slate-200 dark:border-border-dark px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-primary hover:text-primary transition"
-              @click="$emit('view-summary')"
+              @click="$emit('view-summary', i)"
             >
               {{ t("studyPackage.learningPath.viewChapter") }} →
             </button>
@@ -106,7 +106,7 @@
 
 <script setup>
 import { computed } from "vue";
-import { BoltIcon, TrophyIcon, CheckIcon, LockClosedIcon } from "@heroicons/vue/24/outline";
+import { BoltIcon, TrophyIcon, CheckIcon, LockClosedIcon, FlagIcon, ClipboardDocumentListIcon } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
 import { renderLatexText } from "../composables/useLatex.js";
 import { useLearningPathProgress } from "../composables/useLearningPathProgress.js";

@@ -95,7 +95,11 @@ export function renderInline(text) {
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => (isSafeUrl(url) ? `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}" loading="lazy">` : full))
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, url) => (isSafeUrl(url) ? `<a href="${escapeAttr(url)}" rel="noopener noreferrer">${label}</a>` : full))
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, "<em>$1</em>");
+    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, "<em>$1</em>")
+    // Soft academic highlight, ==text== — see .hl in style.css. Never the
+    // harsh saturated default <mark> yellow; a low-opacity, rounded tint
+    // instead, the same restrained palette the rest of the redesign uses.
+    .replace(/==([^=\n]+)==/g, '<mark class="hl">$1</mark>');
 }
 
 /**

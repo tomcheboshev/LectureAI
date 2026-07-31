@@ -127,7 +127,7 @@ export function openPrintView(pkg, { watermark = false } = {}) {
     .map(
       (q, i) =>
         `<p><strong>${i + 1}. ${esc(q.question)}</strong></p><ul>${(q.options || [])
-          .map((o) => `<li>${o === q.correctAnswer ? "✅" : "▫️"} ${esc(o)}</li>`)
+          .map((o) => `<li>${o === q.correctAnswer ? "<strong>" + esc(o) + " (correct)</strong>" : esc(o)}</li>`)
           .join("")}</ul><p><em>${esc(q.explanation)}</em></p>`
     )
     .join("");

@@ -767,6 +767,7 @@ export default {
       example: "Example:",
     },
     chapter: {
+      chapterNumber: "Chapter {n}",
       keyIdea: "Key idea",
       easyExplanation: "Easy explanation",
       advancedExplanation: "Advanced explanation",

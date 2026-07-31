@@ -64,17 +64,17 @@ export function highlightCode(lang, code) {
 // fenced code blocks with one of these as the "language" tag (e.g.
 // ```tip ... ```) — a syntax models reliably produce, and one that degrades
 // gracefully to a plain code block if a renderer that doesn't know about it
-// ever sees it. Colors (applied in style.css) follow one consistent
-// convention across the whole app: blue=definitions, green=concepts,
-// cyan=examples, red=mistakes, orange=warnings, amber=tips, gray=info.
+// ever sees it. No icon glyph here (this used to be an emoji) — a colored
+// left accent + an uppercase label is the whole visual signal, the same
+// convention Notion/GitBook-style docs use, rather than an icon per box.
 const CALLOUT_TYPES = {
-  definition: { emoji: "📘", labelKey: "definition" },
-  concept: { emoji: "💡", labelKey: "concept" },
-  example: { emoji: "🧩", labelKey: "example" },
-  mistake: { emoji: "❌", labelKey: "mistake" },
-  warning: { emoji: "⚠️", labelKey: "warning" },
-  tip: { emoji: "✨", labelKey: "tip" },
-  info: { emoji: "ℹ️", labelKey: "info" },
+  definition: { labelKey: "definition" },
+  concept: { labelKey: "concept" },
+  example: { labelKey: "example" },
+  mistake: { labelKey: "mistake" },
+  warning: { labelKey: "warning" },
+  tip: { labelKey: "tip" },
+  info: { labelKey: "info" },
 };
 
 function renderCallout(type, body) {
@@ -84,7 +84,7 @@ function renderCallout(type, body) {
     .map((p) => `<p>${renderInline(p.trim()).replace(/\n/g, "<br>")}</p>`)
     .join("");
   const label = meta.labelKey.charAt(0).toUpperCase() + meta.labelKey.slice(1);
-  return `<div class="callout callout-${type}"><div class="callout-icon">${meta.emoji}</div><div class="callout-body"><span class="callout-label">${label}</span>${inlineBody}</div></div>`;
+  return `<div class="callout callout-${type}"><div class="callout-body"><span class="callout-label">${label}</span>${inlineBody}</div></div>`;
 }
 
 // GFM pipe tables aren't blank-line-delimited like other blocks (rows are

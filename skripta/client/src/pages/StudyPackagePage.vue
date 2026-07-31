@@ -1,5 +1,5 @@
 <template>
-  <div v-if="loading" class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+  <div v-if="loading" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <div class="skeleton h-8 w-1/2 rounded mb-3"></div>
     <div class="skeleton h-4 w-2/3 rounded mb-8"></div>
     <div class="skeleton h-64 w-full rounded-2xl"></div>
@@ -66,7 +66,7 @@
     </div>
   </div>
 
-  <div v-else-if="pkg" class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+  <div v-else-if="pkg" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <RouterLink to="/dashboard" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-primary transition mb-3">
       <ArrowLeftIcon class="w-4 h-4" /> {{ t("studyPackage.backToDashboard") }}
     </RouterLink>
@@ -146,10 +146,10 @@
       <div class="flex-1 min-w-0">
           <!-- SUMMARY -->
           <div v-show="tab === 'summary'" class="flex flex-col gap-5">
-            <YouTubePlayer v-if="youtubeVideoId" ref="youtubePlayer" :video-id="youtubeVideoId" />
+            <YouTubePlayer v-if="youtubeVideoId" :video-id="youtubeVideoId" />
             <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
               <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.summary.fullSummaryTitle") }}</h3>
-              <div class="rich-content-block text-slate-600 dark:text-slate-300 text-base leading-loose" v-html="renderMarkdown(pkg.full_lecture_summary)"></div>
+              <div class="rich-content-block text-slate-600 dark:text-slate-300 text-base" v-html="renderMarkdown(pkg.full_lecture_summary)" @click="onCodeBlockClick"></div>
             </div>
             <div class="flex items-center justify-between">
               <h3 class="font-display font-bold text-xl">{{ t("studyPackage.summary.chaptersTitle") }}</h3>
@@ -173,39 +173,32 @@
                   v-show="!group.title || !closedGroups.has(group.title)"
                   class="relative flex flex-col gap-6 pl-6 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200 dark:before:bg-border-dark"
                 >
-                  <div v-for="(c, ci) in group.chapters" :key="ci" class="relative">
+                  <div v-for="(c, ci) in group.chapters" :key="ci" :id="`chapter-${pkg.summary.indexOf(c)}`" class="relative scroll-mt-24">
                     <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-primary ring-4 ring-primary/15"></span>
-                    <button
-                      v-if="youtubeVideoId"
-                      class="font-mono text-xs text-primary mb-0.5 underline underline-offset-2 hover:text-primary-hover"
-                      @click="youtubePlayer?.seekTo(c.timestamp)"
-                    >
-                      {{ formatTs(c.timestamp) }} ▶
-                    </button>
-                    <p v-else class="font-mono text-xs text-primary mb-0.5">{{ formatTs(c.timestamp) }}</p>
+                    <p class="font-mono text-xs text-primary mb-0.5">{{ t("studyPackage.chapter.chapterNumber", { n: pkg.summary.indexOf(c) + 1 }) }}</p>
                     <h4 class="font-display font-bold text-lg text-slate-900 dark:text-white mb-2">{{ c.topic_title }}</h4>
 
-                    <InfoCard v-if="c.key_idea" variant="concept" icon="💡" :title="t('studyPackage.chapter.keyIdea')" class="mb-4">
+                    <InfoCard v-if="c.key_idea" variant="concept" :icon="LightBulbIcon" :title="t('studyPackage.chapter.keyIdea')" class="mb-4">
                       <p class="font-semibold" v-html="renderLatexText(c.key_idea)"></p>
                     </InfoCard>
 
-                    <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 leading-loose mb-3" v-html="renderMarkdown(c.description)"></div>
+                    <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-3" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
 
                     <div v-if="c.easy_explanation || c.advanced_explanation" class="grid sm:grid-cols-2 gap-3 mb-4">
-                      <InfoCard v-if="c.easy_explanation" variant="info" icon="🌱" :title="t('studyPackage.chapter.easyExplanation')">
+                      <InfoCard v-if="c.easy_explanation" variant="info" :icon="InformationCircleIcon" :title="t('studyPackage.chapter.easyExplanation')">
                         <p v-html="renderLatexText(c.easy_explanation)"></p>
                       </InfoCard>
-                      <InfoCard v-if="c.advanced_explanation" variant="definition" icon="🎓" :title="t('studyPackage.chapter.advancedExplanation')">
+                      <InfoCard v-if="c.advanced_explanation" variant="definition" :icon="AcademicCapIcon" :title="t('studyPackage.chapter.advancedExplanation')">
                         <p v-html="renderLatexText(c.advanced_explanation)"></p>
                       </InfoCard>
                     </div>
 
-                    <InfoCard v-if="c.real_world_analogy" variant="example" icon="🌍" :title="t('studyPackage.chapter.realWorldAnalogy')" class="mb-4">
+                    <InfoCard v-if="c.real_world_analogy" variant="example" :icon="GlobeAltIcon" :title="t('studyPackage.chapter.realWorldAnalogy')" class="mb-4">
                       <p v-html="renderLatexText(c.real_world_analogy)"></p>
                     </InfoCard>
 
                     <div v-if="c.formulas?.length" class="flex flex-col gap-3 mb-4">
-                      <InfoCard v-for="(f, fi) in c.formulas" :key="fi" variant="definition" icon="📐" :title="f.name">
+                      <InfoCard v-for="(f, fi) in c.formulas" :key="fi" variant="definition" :icon="CalculatorIcon" :title="f.name">
                         <div class="text-lg text-slate-900 dark:text-white my-2" v-html="renderBlockFormula(f.formula)"></div>
                         <p class="text-sm text-slate-500 dark:text-slate-400" v-html="renderLatexText(f.variables)"></p>
                         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.whenToUse") }}</strong> <span v-html="renderLatexText(f.when_to_use)"></span></p>
@@ -216,7 +209,9 @@
                     <ul v-if="c.algorithms_or_processes?.length" class="list-decimal list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
                       <li v-for="x in c.algorithms_or_processes" :key="x" v-html="renderLatexText(x)"></li>
                     </ul>
-                    <p v-for="x in c.code_explained" :key="x" class="text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">💻 <span v-html="renderLatexText(x)"></span></p>
+                    <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                      <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
+                    </p>
 
                     <div v-if="c.code_examples?.length" class="mb-4">
                       <CodeExample v-for="(ex, exi) in c.code_examples" :key="exi" :example="ex" />
@@ -236,25 +231,25 @@
                       </figure>
                     </div>
 
-                    <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                      <span class="mr-1">📊</span><RichContent :text="x" />
+                    <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                      <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" /><RichContent :text="x" />
                     </div>
 
                     <ul class="list-disc list-inside text-base text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed mb-4">
                       <li v-for="k in c.key_points" :key="k" v-html="renderLatexText(k)"></li>
                     </ul>
 
-                    <InfoCard v-if="c.common_mistakes?.length" variant="mistake" icon="❌" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3">
+                    <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :icon="XCircleIcon" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3">
                       <ul class="list-disc list-inside space-y-1">
                         <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
                       </ul>
                     </InfoCard>
 
-                    <InfoCard v-if="c.memory_trick" variant="tip" icon="🧠" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
+                    <InfoCard v-if="c.memory_trick" variant="tip" :icon="SparklesIcon" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
                       <p v-html="renderLatexText(c.memory_trick)"></p>
                     </InfoCard>
 
-                    <InfoCard v-if="c.exam_tip" variant="exam" icon="🎯" :title="t('studyPackage.chapter.examTip')">
+                    <InfoCard v-if="c.exam_tip" variant="exam" :icon="ClipboardDocumentCheckIcon" :title="t('studyPackage.chapter.examTip')">
                       <p v-html="renderLatexText(c.exam_tip)"></p>
                     </InfoCard>
                   </div>
@@ -269,14 +264,14 @@
               <RegenerateButton :package-id="pkg._id" section="core_concepts" @regenerated="(d) => (pkg.core_concepts = d.core_concepts)" />
             </div>
             <EmptyState v-if="!pkg.core_concepts?.length" :icon="AcademicCapIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
-            <div v-else class="grid sm:grid-cols-2 gap-5">
+            <div v-else class="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
               <div v-for="c in pkg.core_concepts" :key="c.term" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
                 <h3 class="font-display font-bold text-lg text-primary mb-2">{{ c.term }}</h3>
                 <p class="text-base text-slate-700 dark:text-slate-200 mb-3 leading-relaxed" v-html="renderLatexText(c.definition)"></p>
                 <p class="text-sm text-slate-500 dark:text-slate-400 mb-3 leading-relaxed"><strong class="text-slate-600 dark:text-slate-300">{{ t("studyPackage.concepts.whyItMatters") }}</strong> <span v-html="renderLatexText(c.why_it_matters)"></span></p>
                 <p v-if="c.common_mistakes" class="text-sm text-danger/90 mb-3 leading-relaxed"><strong>{{ t("studyPackage.concepts.commonMistake") }}</strong> <span v-html="renderLatexText(c.common_mistakes)"></span></p>
                 <p class="font-mono text-sm bg-slate-50 dark:bg-white/5 border border-dashed border-slate-200 dark:border-border-dark rounded-lg px-4 py-3 text-slate-500 dark:text-slate-400 leading-relaxed" v-html="renderLatexText(c.example)"></p>
-                <InfoCard v-if="c.memory_trick" variant="tip" icon="🧠" :title="t('studyPackage.chapter.memoryTrick')" class="mt-3">
+                <InfoCard v-if="c.memory_trick" variant="tip" :icon="SparklesIcon" :title="t('studyPackage.chapter.memoryTrick')" class="mt-3">
                   <p v-html="renderLatexText(c.memory_trick)"></p>
                 </InfoCard>
                 <p v-if="c.related_concepts?.length" class="text-sm font-mono text-slate-400 mt-3">{{ t("studyPackage.concepts.related") }} {{ c.related_concepts.join(", ") }}</p>
@@ -445,7 +440,7 @@
               :objectives="pkg.learning_objectives"
               :prerequisites="pkg.prerequisites"
               :next-steps="pkg.recommended_next_steps"
-              @view-summary="tab = 'summary'"
+              @view-summary="goToChapter"
             />
           </div>
       </div>
@@ -470,7 +465,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import {
   ArrowLeftIcon, TrashIcon, ChevronRightIcon, ArrowDownTrayIcon,
@@ -478,6 +473,7 @@ import {
   QuestionMarkCircleIcon, Squares2X2Icon, ClipboardDocumentCheckIcon,
   CheckIcon, MapIcon,
   VideoCameraIcon, DocumentIcon, SparklesIcon, ExclamationTriangleIcon, ArrowPathIcon,
+  LightBulbIcon, InformationCircleIcon, GlobeAltIcon, CalculatorIcon, CodeBracketIcon, ChartBarIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
@@ -488,6 +484,7 @@ import { renderMarkdown } from "../composables/useMarkdown.js";
 import { scoreAnswer } from "../composables/useAnswerChecking.js";
 import { useI18n } from "../composables/useI18n.js";
 import { useClickOutside } from "../composables/useClickOutside.js";
+import { useCodeCopy } from "../composables/useCodeCopy.js";
 import QuizPlayer from "../components/QuizPlayer.vue";
 import FlashcardDeck from "../components/FlashcardDeck.vue";
 import TrueFalseQuiz from "../components/TrueFalseQuiz.vue";
@@ -522,6 +519,7 @@ useClickOutside(exportMenuRef, () => (exportOpen.value = false));
 const quizKey = ref(0);
 const flashcardsKey = ref(0);
 const trueFalseKey = ref(0);
+const { onCodeBlockClick } = useCodeCopy();
 
 // Quiz/flashcards/practice/true-false generation is deferred until the user
 // actually opens one of these tabs (UX_AI_OPTIMIZATION_PLAN.md Section 7) —
@@ -550,7 +548,6 @@ function checkPracticeAnswer(i, task) {
   practiceResults[i] = scoreAnswer(practiceAnswers[i], task.key_terms);
 }
 
-const youtubePlayer = ref(null);
 const youtubeVideoId = computed(() => {
   const url = pkg.value?.source?.type === "youtube" ? pkg.value.source.url : null;
   if (!url) return null;
@@ -585,6 +582,26 @@ function toggleGroup(title) {
   if (next.has(title)) next.delete(title);
   else next.add(title);
   closedGroups.value = next;
+}
+
+// Learning Path's "Read Chapter" hands back the chapter's index into
+// pkg.summary — this switches to the Summary tab (its panes are v-show, so
+// the tab must actually become visible before scrollIntoView has anything
+// to scroll to) and, if that chapter's source group is currently collapsed,
+// expands it first, before smooth-scrolling to the chapter's anchor. Smooth
+// behavior comes from the global `html { scroll-behavior: smooth }` rule in
+// style.css, not an option passed here.
+async function goToChapter(index) {
+  tab.value = "summary";
+  await nextTick();
+  const chapter = pkg.value?.summary?.[index];
+  if (chapter?.source_title && closedGroups.value.has(chapter.source_title)) {
+    const next = new Set(closedGroups.value);
+    next.delete(chapter.source_title);
+    closedGroups.value = next;
+    await nextTick();
+  }
+  document.getElementById(`chapter-${index}`)?.scrollIntoView({ block: "start" });
 }
 
 const notes = computed(() => pkg.value?.study_notes || {});
@@ -711,12 +728,6 @@ onUnmounted(() => {
   stopPolling();
 });
 
-function formatTs(sec) {
-  const s = Number(sec) || 0;
-  const m = Math.floor(s / 60);
-  const r = String(s % 60).padStart(2, "0");
-  return `${m}:${r}`;
-}
 function diffTint(d) {
   if (d === "easy") return "badge-success";
   if (d === "hard") return "badge-danger";
