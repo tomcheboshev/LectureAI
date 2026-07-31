@@ -1103,6 +1103,20 @@ git commit -m "feat: add Node-side HTTP client for the engine service contract"
 
 ---
 
+## Deviation From Plan (discovered during Task 6 execution)
+
+The plan's original `stream_job_events` inlined its `event_generator()` closure and tested it by opening a
+real HTTP stream through httpx's `ASGITransport` and publishing an event mid-stream. In practice this hung
+indefinitely: `async with client.stream(...) as response:` never returned control at all (confirmed via a
+standalone diagnostic script — the hang was before `response.status_code` was even reachable), a real
+limitation of driving an infinite SSE generator through that transport in this environment, not a bug in the
+endpoint logic. Fixed by extracting `format_sse_message()` (pure) and `job_event_generator()` (a plain async
+generator taking `job_id`/`event_bus` directly) out of the route handler, tested directly as Python objects
+— `asyncio.create_task` + `asyncio.sleep(0)` to prime the generator to its first await point, then publish
+and await the pending task — with no HTTP/ASGI streaming involved. The route handler itself still returns a
+`StreamingResponse(job_event_generator(...))` unchanged; only *how it's tested* changed. The 404 case is
+still tested through the real HTTP client since it returns immediately (no streaming).
+
 ## Self-Review Notes (completed during plan writing)
 
 - **Spec coverage**: Delivery Step 1 from the architecture proposal ("engine service skeleton + inter-service job contract") maps to Tasks 1-7 — service scaffold, wire-contract models, storage, eventing, auth, the router tying them together, and the Node-side contract implementation. No pipeline-stage logic is included, matching the proposal's own sequencing (Stage 1-4 are separate, later sub-projects).
