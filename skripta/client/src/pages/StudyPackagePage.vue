@@ -34,37 +34,7 @@
     </div>
   </div>
 
-  <div v-else-if="pkg && pkg.status !== 'completed'" class="max-w-lg mx-auto px-4 sm:px-6 py-20 text-center">
-    <div class="relative w-20 h-20 mb-8 mx-auto">
-      <div class="absolute inset-0 rounded-full bg-gradient-to-br from-primary via-secondary to-accent opacity-30 animate-ping"></div>
-      <div class="absolute inset-0 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-white animate-float">
-        <SparklesIcon class="w-9 h-9" />
-      </div>
-    </div>
-    <h1 class="font-display font-bold text-xl text-slate-900 dark:text-white mb-2">{{ progressStepLabel }}</h1>
-    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">{{ pkg.metadata?.video_title && pkg.metadata.video_title !== "Generating…" ? pkg.metadata.video_title : t("studyPackage.progress.buildingDefault") }}</p>
-
-    <!-- Stage stepper: queued -> extracting -> generating -> saving -->
-    <div class="flex items-center justify-center gap-1.5 mb-6">
-      <template v-for="(step, i) in progressSteps" :key="step">
-        <span
-          class="w-2 h-2 rounded-full transition-colors"
-          :class="stageIndex >= i ? 'bg-primary' : 'bg-slate-200 dark:bg-white/10'"
-        ></span>
-        <span v-if="i < progressSteps.length - 1" class="w-5 h-px" :class="stageIndex > i ? 'bg-primary' : 'bg-slate-200 dark:bg-white/10'"></span>
-      </template>
-    </div>
-
-    <div class="max-w-xs mx-auto">
-      <div class="h-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-        <div class="h-full rounded-full bg-gradient-to-r from-primary to-secondary transition-all duration-700" :style="{ width: (pkg.progress ?? 0) + '%' }"></div>
-      </div>
-      <p class="text-xs font-mono text-slate-400 mt-2">{{ pkg.progress ?? 0 }}%</p>
-      <p v-if="pkg.progressDetail" class="text-xs mt-2" :class="pkg.progressDetail.includes('failed') ? 'text-warning' : 'text-slate-400'">
-        {{ pkg.progressDetail }}
-      </p>
-    </div>
-  </div>
+  <GenerationExperience v-else-if="pkg && (pkg.status !== 'completed' || celebrating)" :pkg="pkg" @finished="celebrating = false" />
 
   <div v-else-if="pkg" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <RouterLink to="/dashboard" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-primary transition mb-3">
@@ -465,7 +435,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import {
   ArrowLeftIcon, TrashIcon, ChevronRightIcon, ArrowDownTrayIcon,
@@ -494,6 +464,7 @@ import YouTubePlayer from "../components/YouTubePlayer.vue";
 import RichContent from "../components/RichContent.vue";
 import CodeExample from "../components/CodeExample.vue";
 import LearningPathMap from "../components/LearningPathMap.vue";
+import GenerationExperience from "../components/generation/GenerationExperience.vue";
 import Modal from "../components/ui/Modal.vue";
 import EmptyState from "../components/ui/EmptyState.vue";
 import InfoCard from "../components/ui/InfoCard.vue";
@@ -612,15 +583,18 @@ const hasNotesContent = computed(() => {
     n.processes_or_steps?.length || n.comparisons?.length || n.common_misunderstandings?.length || n.exam_focus?.length
   );
 });
-const PROGRESS_STEP_KEYS = {
-  queued: "studyPackage.progress.queued",
-  extracting: "studyPackage.progress.extracting",
-  generating: "studyPackage.progress.generating",
-  saving: "studyPackage.progress.saving",
-};
-const progressStepLabel = computed(() => t(PROGRESS_STEP_KEYS[pkg.value?.status] || "studyPackage.progress.working"));
-const progressSteps = Object.keys(PROGRESS_STEP_KEYS);
-const stageIndex = computed(() => Math.max(0, progressSteps.indexOf(pkg.value?.status)));
+// Holds the immersive GenerationExperience visible for a brief celebration
+// beat after the backend actually reports status:"completed", instead of
+// instantly hard-cutting to the finished Study Package view — see
+// GenerationExperience.vue's "finished" emit, which fires once its own
+// completion flash animation has played.
+const celebrating = ref(false);
+watch(
+  () => pkg.value?.status,
+  (status, prev) => {
+    if (status === "completed" && prev && prev !== "completed") celebrating.value = true;
+  }
+);
 
 let pollTimer = null;
 let pollFailureCount = 0;
