@@ -7,7 +7,16 @@ function loadMermaid() {
   if (!mermaidPromise) {
     mermaidPromise = import("mermaid").then((m) => {
       const mermaid = m.default;
-      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+      // Without suppressErrorRendering, mermaid.render() does NOT reject on
+      // invalid diagram syntax — it resolves successfully with an SVG
+      // containing its own built-in "Syntax error in text" error graphic
+      // (the bomb icon), which MermaidDiagram.vue's try/catch never sees
+      // because nothing actually threw. That error graphic then gets
+      // rendered as if it were a real diagram instead of falling through to
+      // this app's own clean fallback (the raw code in a styled box). This
+      // flag makes render() throw for real on invalid syntax, which is what
+      // the catch block was always written to expect.
+      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict", suppressErrorRendering: true });
       return mermaid;
     });
   }
