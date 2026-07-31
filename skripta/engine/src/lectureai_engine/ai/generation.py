@@ -1,23 +1,22 @@
 """Stage 3 orchestration — the ONLY AI-touching stage in the whole
-pipeline. Takes one Chapter from Stage 2's structural parse, asks the model
-to explain it, and returns a validated result. One call per chapter — the
-job orchestrator (not this module) is what runs these in parallel across a
-document's chapters, enabling independent retry and incremental streaming
-per chapter instead of one all-or-nothing package-wide call.
+pipeline. Per the redesign brief: AI improves already-assembled study
+notes, it does not author them. enhance_chapter_prose() is the one call
+per chapter; the job orchestrator (not this module) runs these in parallel
+across a document's chapters, enabling independent retry and incremental
+streaming per chapter instead of one all-or-nothing package-wide call.
 """
 
 from ..pipeline.json_repair_pipeline import JsonExtractionError, extract_json
 from ..pipeline.package_validator import PackageValidationError, validate_sections
 from ..pipeline.structure import Chapter
+from ..pipeline.study_notes import extract_prose_texts, with_enhanced_prose
 from .gemini_provider import GeminiProvider
-from .prompt import ASSESSMENT_SYSTEM_PROMPT, CHAPTER_EXPLANATION_SYSTEM_PROMPT, build_assessment_user_message, build_chapter_user_message
-
-REQUIRED_FIELDS = ["title", "explanation", "key_points"]
+from .prompt import ASSESSMENT_SYSTEM_PROMPT, ENHANCEMENT_SYSTEM_PROMPT, build_assessment_user_message, build_enhancement_user_message
 
 DEFAULT_ASSESSMENT_COUNTS = {"quiz": 5, "flashcards": 5, "practice": 5, "trueFalse": 5}
 
 
-class ChapterExplanationError(Exception):
+class StudyNotesEnhancementError(Exception):
     pass
 
 
@@ -25,27 +24,48 @@ class AssessmentGenerationError(Exception):
     pass
 
 
-async def explain_chapter(chapter: Chapter, *, provider: GeminiProvider, max_tokens: int = 2000, timeout_s: float = 60) -> dict:
-    user_text = build_chapter_user_message(chapter)
+async def enhance_chapter_prose(chapter: Chapter, *, provider: GeminiProvider, max_tokens: int = 2500, timeout_s: float = 60) -> Chapter:
+    """Returns a NEW Chapter (the input is never mutated) with its prose
+    enhanced by AI. Code/table/list/equation blocks are never sent to the
+    model at all — see study_notes.py's extract_prose_texts — so they
+    cannot be rewritten even if the model ignores its instructions,
+    a deterministic guarantee rather than a prompt-level hope. Raises
+    StudyNotesEnhancementError on any failure (parse error, wrong paragraph
+    count); the caller (jobs/pipeline.py) decides whether to fall back to
+    the unenhanced, deterministically-built chapter rather than lose it."""
+    paragraphs = extract_prose_texts(chapter)
+    if not paragraphs:
+        return chapter  # nothing to enhance (e.g. a chapter that's all code/tables) — no AI call needed at all
+
     response = await provider.chat_complete(
-        system=CHAPTER_EXPLANATION_SYSTEM_PROMPT,
-        user_text=user_text,
+        system=ENHANCEMENT_SYSTEM_PROMPT,
+        user_text=build_enhancement_user_message(paragraphs),
         max_tokens=max_tokens,
         timeout_s=timeout_s,
         json_mode=True,
-        label=f"explain chapter '{chapter.title}'",
+        label=f"enhance chapter '{chapter.title}'",
     )
 
     try:
         data = extract_json(response.text)
     except JsonExtractionError as err:
-        raise ChapterExplanationError(f"Chapter '{chapter.title}': {err}") from err
+        raise StudyNotesEnhancementError(f"Chapter '{chapter.title}': {err}") from err
 
-    missing = [f for f in REQUIRED_FIELDS if not data.get(f)]
-    if missing:
-        raise ChapterExplanationError(f"Chapter '{chapter.title}': response missing field(s) {', '.join(missing)}")
+    enhanced = data.get("paragraphs")
+    if not isinstance(enhanced, list):
+        raise StudyNotesEnhancementError(f"Chapter '{chapter.title}': response missing a 'paragraphs' array")
 
-    return data
+    try:
+        return with_enhanced_prose(chapter, enhanced)
+    except ValueError as err:
+        raise StudyNotesEnhancementError(f"Chapter '{chapter.title}': {err}") from err
+
+
+# ---------------------------------------------------------------------------
+# Assessment generation — NOT part of the Phase 1 default job flow (see
+# jobs/pipeline.py and prompt.py's own header comment). Kept implemented
+# and tested for the later phase the redesign brief defers it to.
+# ---------------------------------------------------------------------------
 
 
 async def generate_assessment(

@@ -1,5 +1,14 @@
+import pytest
+
 from lectureai_engine.pipeline.structure import Block, Chapter, Section, StructuredDocument
-from lectureai_engine.pipeline.study_notes import build_study_notes, render_block_markdown, render_chapter_markdown, render_section_markdown
+from lectureai_engine.pipeline.study_notes import (
+    build_study_notes,
+    extract_prose_texts,
+    render_block_markdown,
+    render_chapter_markdown,
+    render_section_markdown,
+    with_enhanced_prose,
+)
 
 
 class TestRenderBlockMarkdown:
@@ -50,6 +59,51 @@ class TestRenderChapterMarkdown:
             sections=[Section(title=None, blocks=[]), Section(title=None, blocks=[Block(type="prose", text="Real content.")])],
         )
         assert render_chapter_markdown(chapter) == "## Stacks\n\nReal content."
+
+
+class TestExtractProseTexts:
+    def test_returns_only_prose_block_text_in_document_order(self):
+        chapter = Chapter(
+            title="C",
+            sections=[
+                Section(title=None, blocks=[Block(type="prose", text="First."), Block(type="code", text="x=1")]),
+                Section(title="S2", blocks=[Block(type="table", text="| a |"), Block(type="prose", text="Second.")]),
+            ],
+        )
+        assert extract_prose_texts(chapter) == ["First.", "Second."]
+
+    def test_returns_an_empty_list_when_the_chapter_has_no_prose(self):
+        chapter = Chapter(title="C", sections=[Section(title=None, blocks=[Block(type="code", text="x=1")])])
+        assert extract_prose_texts(chapter) == []
+
+
+class TestWithEnhancedProse:
+    def test_replaces_every_prose_blocks_text_in_order(self):
+        chapter = Chapter(
+            title="C",
+            sections=[Section(title=None, blocks=[Block(type="prose", text="old1"), Block(type="prose", text="old2")])],
+        )
+        result = with_enhanced_prose(chapter, ["new1", "new2"])
+        assert [b.text for b in result.sections[0].blocks] == ["new1", "new2"]
+
+    def test_leaves_non_prose_blocks_completely_untouched(self):
+        code_block = Block(type="code", text="x=1", language="python")
+        chapter = Chapter(title="C", sections=[Section(title=None, blocks=[code_block, Block(type="prose", text="old")])])
+
+        result = with_enhanced_prose(chapter, ["new"])
+
+        assert result.sections[0].blocks[0] == code_block
+        assert result.sections[0].blocks[1].text == "new"
+
+    def test_does_not_mutate_the_original_chapter(self):
+        chapter = Chapter(title="C", sections=[Section(title=None, blocks=[Block(type="prose", text="old")])])
+        with_enhanced_prose(chapter, ["new"])
+        assert chapter.sections[0].blocks[0].text == "old"
+
+    def test_raises_value_error_when_the_paragraph_count_does_not_match(self):
+        chapter = Chapter(title="C", sections=[Section(title=None, blocks=[Block(type="prose", text="old")])])
+        with pytest.raises(ValueError, match="expected 1"):
+            with_enhanced_prose(chapter, ["new1", "new2"])
 
 
 class TestBuildStudyNotes:

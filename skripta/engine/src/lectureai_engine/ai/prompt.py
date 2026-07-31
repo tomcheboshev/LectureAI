@@ -1,64 +1,57 @@
-"""Stage 3 prompt composition — the compact, structure-aware system prompt
-that replaces server/src/prompt/'s TEACHING_SYSTEM_PROMPT for one chapter at
-a time. Unlike the Node prompt (which asks the model to infer chapter
-boundaries and content classification from raw text, inside the same call
-that writes the content — Phase 1 of the earlier Node redesign confirmed
-this reasoning burden is real and invisible, baked into a ~33K-character
-prompt), this prompt receives an ALREADY-SEGMENTED chapter — headings,
-code, tables, lists, and equations already detected by Stage 2. The
-model's only job is to explain what it's given, not find its structure.
-This is the single biggest lever in the whole redesign: zero prompt tokens
-spent asking the model to do work Stage 2 already did for free.
+"""Stage 3 prompt composition. Per the redesign brief's core philosophy —
+AI should improve the study material, not author it — the model is never
+asked to write a chapter from scratch. Stage 2 (structure.py) detects
+structure and Stage "Study Notes Builder" (pipeline/study_notes.py)
+deterministically assembles it into Markdown with zero AI; this module's
+only job is composing the prompt for the one AI step that exists:
+enhancing that already-written prose. Code/table/list/equation blocks are
+never sent to the model at all (see study_notes.py's extract_prose_texts),
+so they cannot be rewritten even if the model ignores its instructions —
+a deterministic guarantee, not a prompt-level hope.
 """
-
-from ..pipeline.structure import Block, Chapter
 
 NO_EMOJI_RULE = (
     "Never use emojis or emoji-style pictographic symbols anywhere in your output "
     "— use headings, bold/italic, and lists for emphasis instead."
 )
 
-CHAPTER_EXPLANATION_SYSTEM_PROMPT = f"""You are an expert instructional designer writing one chapter of a study guide.
-You will be given a chapter's content, already split into typed blocks (heading/prose/code/table/list/equation) by a
-deterministic parser — do not re-derive structure, only explain what's given.
+# "improve, don't author" — the model receives ONLY prose paragraphs (never
+# code/tables/equations, never the whole lecture, never more than one
+# chapter's worth at a time) and must return exactly as many back. Explicit
+# anti-summarization language is deliberate: study-notes generation this
+# session already had a failure mode where "clarify" drifted into
+# "shorten" without an explicit rule against it.
+ENHANCEMENT_SYSTEM_PROMPT = f"""You are an editor improving already-written study notes — you are NOT the author. You
+will receive a numbered list of prose paragraphs from one chapter's study notes, already extracted from the original
+lecture material by a deterministic parser. Code, tables, and equations are handled separately and never shown to
+you — you will never see them and must never reference or invent them.
 
-Rewrite the content in your own words, clearer than the source, preserving every fact that matters. Explain WHY each
-concept matters, not just WHAT it is. Preserve all code exactly as given, all tables and equations exactly as given —
-never rewrite or "clean up" a code/table/equation block's own text.
+For each paragraph: clarify difficult concepts, simplify confusing wording, add transitions to surrounding ideas,
+explain hidden assumptions, connect related ideas. Do NOT summarize, shorten, remove information, or invent anything
+not already present — every paragraph must come back at least as complete as it went in, just explained better. A
+paragraph that's already clear can come back nearly unchanged; never rewrite for the sake of rewriting.
 
 {NO_EMOJI_RULE}
 
-Respond with ONLY a JSON object of this exact shape, no other text:
-{{"title": "string", "explanation": "markdown string, 150-400 words", "key_points": ["string", "string", "string"], "examples": ["string", ...]}}"""
+Respond with ONLY a JSON object of this exact shape, no other text — "paragraphs" MUST contain exactly as many
+strings as you were given, in the same order:
+{{"paragraphs": ["improved paragraph 1", "improved paragraph 2", "..."]}}"""
 
 
-def render_block(block: Block) -> str:
-    if block.type == "heading":
-        return f"{'#' * (block.level or 2)} {block.text}"
-    if block.type == "code":
-        lang = block.language or ""
-        return f"```{lang}\n{block.text}\n```"
-    return block.text
-
-
-def build_chapter_user_message(chapter: Chapter) -> str:
-    parts = [f"CHAPTER: {chapter.title}"]
-    for section in chapter.sections:
-        if section.title:
-            parts.append(f"## {section.title}")
-        for block in section.blocks:
-            parts.append(render_block(block))
-    return "\n\n".join(parts)
+def build_enhancement_user_message(paragraphs: list[str]) -> str:
+    numbered = "\n\n".join(f"[{i}] {p}" for i, p in enumerate(paragraphs))
+    return f"PARAGRAPHS TO IMPROVE ({len(paragraphs)} total):\n\n{numbered}"
 
 
 # ---------------------------------------------------------------------------
 # Assessment generation — quiz/flashcards/practice_tasks/true_false_questions.
-# Derived from the already-generated chapter EXPLANATIONS (Stage 3's own
-# prior output), never raw text again — matching the proven Node pattern
-# (fullGeneration.js's generateAssessmentForPackage / buildDistilledSummaryText)
-# of deferring assessment until the teaching half already exists, then
-# deriving it from that compact distillation instead of a second pass over
-# the full source material.
+# NOT part of the Phase 1 default job flow (see jobs/pipeline.py) — the
+# redesign brief explicitly defers these to a later phase. Kept here,
+# implemented and tested, rather than deleted: this is real, working,
+# previously-verified logic for a feature that's postponed, not abandoned —
+# matching the brief's own instruction to reuse existing modules rather than
+# discard them. Derived from the already-enhanced chapter study notes
+# (never raw text again) when that later phase wires it back in.
 # ---------------------------------------------------------------------------
 
 ASSESSMENT_SYSTEM_PROMPT = f"""You are writing the assessment half of a study guide, given already-written chapter
@@ -81,12 +74,10 @@ Respond with ONLY a JSON object of this exact shape, no other text:
 
 
 def build_distilled_summary(chapter_explanations: list[dict]) -> str:
-    """chapter_explanations is a list of successful explain_chapter()
-    results — {"title", "explanation", "key_points", ...}. Compact by
-    design: title + explanation + key points only, not the full chapter
-    content again — keeping this call's input bounded regardless of how
-    much source material there was, the entire point of deferring
-    assessment until this distillation exists."""
+    """chapter_explanations is a list of {"title", "explanation",
+    "key_points"} dicts. Compact by design: title + explanation + key
+    points only, keeping this call's input bounded regardless of how much
+    source material there was."""
     parts = []
     for exp in chapter_explanations:
         key_points = "\n".join(f"- {p}" for p in exp.get("key_points", []))

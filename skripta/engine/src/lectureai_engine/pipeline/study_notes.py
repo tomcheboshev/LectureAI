@@ -45,3 +45,31 @@ def render_chapter_markdown(chapter: Chapter) -> str:
 
 def build_study_notes(document: StructuredDocument) -> list[ChapterStudyNotes]:
     return [ChapterStudyNotes(title=chapter.title, markdown=render_chapter_markdown(chapter)) for chapter in document.chapters]
+
+
+def extract_prose_texts(chapter: Chapter) -> list[str]:
+    """Every prose block's text, in document order, flattened across
+    sections — the ONLY part of a chapter Stage 3's AI enhancement pass
+    ever sees. Code/table/list/equation blocks are never included here and
+    therefore never sent to the model at all."""
+    return [block.text for section in chapter.sections for block in section.blocks if block.type == "prose"]
+
+
+def with_enhanced_prose(chapter: Chapter, enhanced_paragraphs: list[str]) -> Chapter:
+    """Returns a NEW Chapter (never mutates the input) with every prose
+    block's text replaced by the corresponding entry in
+    enhanced_paragraphs, in the same order extract_prose_texts produced
+    them — every non-prose block is copied through completely unchanged.
+    Raises ValueError if the count doesn't match what this chapter actually
+    has, so a caller can detect a malformed AI response before applying it
+    rather than silently misaligning paragraphs to the wrong blocks."""
+    original_count = sum(1 for section in chapter.sections for block in section.blocks if block.type == "prose")
+    if len(enhanced_paragraphs) != original_count:
+        raise ValueError(f"expected {original_count} enhanced paragraph(s), got {len(enhanced_paragraphs)}")
+
+    remaining = iter(enhanced_paragraphs)
+    new_sections = []
+    for section in chapter.sections:
+        new_blocks = [block.model_copy(update={"text": next(remaining)}) if block.type == "prose" else block for block in section.blocks]
+        new_sections.append(section.model_copy(update={"blocks": new_blocks}))
+    return chapter.model_copy(update={"sections": new_sections})
