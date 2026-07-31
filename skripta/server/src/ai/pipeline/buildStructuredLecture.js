@@ -92,13 +92,29 @@ export async function buildStructuredLecture({ owner, cleanedText, sourceType, f
   const chapters = knownSections ? chaptersFromKnownSections(knownSections) : [singleBlockFallback(cleanedText)];
   const detectionMethod = knownSections ? "layout" : "heuristic";
 
-  return StructuredLecture.create({
-    owner,
-    contentHash,
-    sourceType,
-    chapters,
-    keywords: extractKeywordsFallback(cleanedText),
-    detectionMethod,
-    detectionFallback: detectionMethod !== "layout",
-  });
+  try {
+    return await StructuredLecture.create({
+      owner,
+      contentHash,
+      sourceType,
+      chapters,
+      keywords: extractKeywordsFallback(cleanedText),
+      detectionMethod,
+      detectionFallback: detectionMethod !== "layout",
+    });
+  } catch (err) {
+    // Two concurrent uploads of identical content by the same user (e.g. a
+    // double-click, or two tabs) can both pass the caller's "no existing
+    // StructuredLecture" check before either has written one — only one
+    // create() wins the {owner,contentHash} unique index, the other gets
+    // E11000. That index's own comment calls this race out as expected; this
+    // is the actual recovery for it; without it, the losing request's whole
+    // generation crashed instead of just reusing the winner's document
+    // (equally valid — same owner, same content, same computed chapters).
+    if (err.code === 11000) {
+      const existing = await StructuredLecture.findOne({ owner, contentHash });
+      if (existing) return existing;
+    }
+    throw err;
+  }
 }

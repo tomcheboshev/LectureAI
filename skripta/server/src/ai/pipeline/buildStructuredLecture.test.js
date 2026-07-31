@@ -6,7 +6,7 @@ vi.mock("./layoutExtraction.js", () => ({
   extractPdfStructure: vi.fn(),
 }));
 vi.mock("../../models/StructuredLecture.js", () => ({
-  default: { create: vi.fn((doc) => Promise.resolve({ _id: "sl1", ...doc })) },
+  default: { create: vi.fn((doc) => Promise.resolve({ _id: "sl1", ...doc })), findOne: vi.fn() },
 }));
 
 import { extractDocxStructure, extractPptxStructure, extractPdfStructure } from "./layoutExtraction.js";
@@ -173,6 +173,47 @@ describe("buildStructuredLecture", () => {
 
     expect(extractDocxStructure).not.toHaveBeenCalled();
     expect(StructuredLecture.create).toHaveBeenCalledWith(expect.objectContaining({ detectionMethod: "heuristic" }));
+  });
+
+  it("recovers by reusing the winning document when a concurrent request already created one for this owner+content", async () => {
+    // Regression: two concurrent uploads of identical content can both pass
+    // the caller's "no existing StructuredLecture" check before either has
+    // written one; the loser's create() hits the {owner,contentHash} unique
+    // index and used to crash the whole generation instead of just reusing
+    // the winner's document.
+    extractDocxStructure.mockResolvedValue(null);
+    const duplicateKeyError = Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    StructuredLecture.create.mockRejectedValueOnce(duplicateKeyError);
+    StructuredLecture.findOne.mockResolvedValue({ _id: "sl-winner", chapters: [] });
+
+    const doc = await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Same content uploaded twice.",
+      sourceType: "docx",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: "u1", contentHash: expect.any(String) })
+    );
+    expect(doc._id).toBe("sl-winner");
+  });
+
+  it("still throws a non-duplicate-key error instead of swallowing it", async () => {
+    extractDocxStructure.mockResolvedValue(null);
+    StructuredLecture.create.mockRejectedValueOnce(new Error("connection reset"));
+
+    await expect(
+      buildStructuredLecture({
+        owner: "u1",
+        cleanedText: "content",
+        sourceType: "docx",
+        fileBuffer: Buffer.from("x"),
+        isSingleFile: true,
+      })
+    ).rejects.toThrow("connection reset");
+    expect(StructuredLecture.findOne).not.toHaveBeenCalled();
   });
 
   it("derives keywords deterministically via the frequency/casing heuristic, not AI", async () => {
