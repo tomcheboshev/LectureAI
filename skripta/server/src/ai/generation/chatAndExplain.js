@@ -22,8 +22,10 @@ export async function extractImageText(buffer, mimeType, ctx = {}) {
       label: "image extraction",
     });
     console.log(`[image_extract] model=${response.model} finishReason=${response.finishReason} durationMs=${response.durationMs}`);
-    assertNotTruncated(response, "the image transcription");
+    // Logged before the truncation check — a truncated (but still billed)
+    // response must still be recorded in AiUsage, not silently dropped.
     logAiUsage(response, { ...ctx, kind: "image_extract" });
+    assertNotTruncated(response, "the image transcription");
     return response.text;
   } catch (err) {
     console.error("AI image extraction error:", err);
@@ -49,8 +51,8 @@ export async function explainConcept(pkgDoc, { term, definition, action, compare
       label: "concept explanation",
     });
     console.log(`[explain] model=${response.model} finishReason=${response.finishReason} durationMs=${response.durationMs}`);
-    assertNotTruncated(response, "the explanation");
     logAiUsage(response, { ownerId: pkgDoc.owner, packageId: pkgDoc._id, kind: "explain" });
+    assertNotTruncated(response, "the explanation");
 
     return response.text;
   } catch (err) {

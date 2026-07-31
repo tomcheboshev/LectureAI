@@ -14,7 +14,7 @@ import {
   regenerateSectionCore,
   explainConcept,
 } from "../ai/index.js";
-import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS } from "../prompt/index.js";
+import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS, buildCombinedSourceText } from "../prompt/index.js";
 import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/textCleaning.js";
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
 import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, cloneCompletedPackage } from "../services/structuredLecture.js";
@@ -422,7 +422,7 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
   }
   extracted = usable;
 
-  const combinedText = extracted.map((s) => `=== SOURCE ${s.order}: ${s.filename} ===\n${s.extracted_text}`).join("\n\n");
+  const combinedText = buildCombinedSourceText(extracted);
   const transcriptError = validateTranscript(combinedText);
   if (transcriptError) throw Object.assign(new Error(transcriptError), { userFacing: true });
 

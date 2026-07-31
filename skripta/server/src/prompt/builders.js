@@ -240,6 +240,17 @@ export function buildSynthesisUserMessage({ video_title, subject, difficulty, di
   ${distilledSummary}`;
 }
 
+// The exact multi-source marker format MULTI_SOURCE_INSTRUCTIONS below
+// documents to the model ("=== SOURCE N: filename ===") — the single source
+// of truth for it, used both to build the initial combined transcript
+// (routes/packages.js) and to rebuild it identically for recovery/regenerate
+// calls after chunked generation (chunkedGeneration.js). Previously
+// hand-duplicated in both places with only a comment noting they had to
+// stay in sync.
+export function buildCombinedSourceText(sources) {
+  return sources.map((s) => `=== SOURCE ${s.order}: ${s.filename} ===\n${s.extracted_text}`).join("\n\n");
+}
+
 // --- Multi-source input --------------------------------------------------
 
 export const MULTI_SOURCE_INSTRUCTIONS = `

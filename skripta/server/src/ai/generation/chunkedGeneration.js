@@ -19,6 +19,7 @@ import {
   buildTeachingSynthesisSystemPrompt,
   buildSynthesisUserMessage,
   buildDistilledSummaryText,
+  buildCombinedSourceText,
 } from "../../prompt/index.js";
 import { extractJson } from "../pipeline/jsonRepair.js";
 import { isNonEmptyString, sanitizeChapterImages, sanitizeChapterFormulas } from "../pipeline/sectionValidators.js";
@@ -317,11 +318,11 @@ export async function generateStudyPackageChunked({ sources, video_title, subjec
   // working from `pkg.summary` regardless of which path produced it.
   const { pkg, sections } = validateSections(rawPkg, counts, images, { scope: "teaching" });
   const isMultiSource = sources.length > 1;
-  // Matches routes/packages.js's own combinedText/raw_transcript format
-  // exactly ("=== SOURCE N: filename ===" markers) — buildRegenerateSystemPrompt's
+  // Shares the exact marker format routes/packages.js's own combinedText
+  // uses (buildCombinedSourceText, prompt/builders.js) — buildRegenerateSystemPrompt's
   // MULTI_SOURCE_INSTRUCTIONS (and the "summary" section's source_index/
   // source_title tagging) depend on seeing those same markers during recovery.
-  const fullTranscript = sources.map((s) => `=== SOURCE ${s.order}: ${s.filename} ===\n${s.extracted_text}`).join("\n\n");
+  const fullTranscript = buildCombinedSourceText(sources);
 
   return await recoverInvalidSections({ pkg, sections, counts, video_title, subject, transcript: fullTranscript, isMultiSource }, ctx);
 }

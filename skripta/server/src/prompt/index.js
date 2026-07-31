@@ -11,6 +11,7 @@ export {
   buildAssessmentSynthesisSystemPrompt,
   buildDistilledSummaryText,
   buildSynthesisUserMessage,
+  buildCombinedSourceText,
   MULTI_SOURCE_INSTRUCTIONS,
   REGENERATABLE_SECTIONS,
   buildRegenerateSystemPrompt,

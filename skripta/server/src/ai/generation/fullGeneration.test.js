@@ -105,6 +105,41 @@ describe("generateTeachingOnly", () => {
     expect(pkg.quiz).toBeUndefined();
     expect(pkg.flashcards).toBeUndefined();
   });
+
+  it("retries once after a JSON parse failure and succeeds on the second attempt, appending the correction on retry", async () => {
+    let calls = 0;
+    callAiMock.mockImplementation(async ({ label, messages }) => {
+      if (label !== "study package generation (teaching)") throw new Error(`Unexpected label: ${label}`);
+      calls++;
+      // jsonrepair's fallback is lenient enough to "fix" many malformed
+      // strings into something parseable (e.g. "{not valid json" becomes
+      // {"not valid json": null}) — "{{{{{{{{" is the one jsonRepair.test.js
+      // already confirms even jsonrepair can't recover, so this genuinely
+      // exercises the invalidJson retry path instead of accidentally
+      // succeeding on the first attempt.
+      if (calls === 1) return { text: "{{{{{{{{", finishReason: "stop", usage: {}, model: "test-model", provider: "test", durationMs: 1 };
+      expect(messages[0].text).toContain("YOUR PREVIOUS RESPONSE WAS NOT VALID JSON");
+      return fakeResponse(VALID_TEACHING);
+    });
+
+    const pkg = await generateTeachingOnly({ video_title: "T", subject: "S", transcript: "A transcript. ".repeat(20) });
+
+    expect(calls).toBe(2);
+    expect(pkg.summary?.[0]?.topic_title).toBe("Test Topic");
+  });
+
+  it("does not retry a permanent failure (e.g. invalid API key)", async () => {
+    let calls = 0;
+    callAiMock.mockImplementation(async () => {
+      calls++;
+      const err = new Error("The AI service's API key is invalid or missing.");
+      err.permanent = true;
+      throw err;
+    });
+
+    await expect(generateTeachingOnly({ video_title: "T", subject: "S", transcript: "A transcript. ".repeat(20) })).rejects.toThrow();
+    expect(calls).toBe(1);
+  });
 });
 
 describe("generateAssessmentForPackage", () => {
@@ -132,6 +167,26 @@ describe("generateAssessmentForPackage", () => {
   it("throws a clear, user-facing error if given no summary to derive from", async () => {
     await expect(generateAssessmentForPackage({ summary: [], video_title: "T", subject: "S", transcript: "x" })).rejects.toThrow(/no summary content/);
     expect(callAiMock).not.toHaveBeenCalled();
+  });
+
+  it("retries once after a JSON parse failure and succeeds on the second attempt", async () => {
+    let calls = 0;
+    callAiMock.mockImplementation(async ({ label }) => {
+      if (label !== "study package generation (assessment, derived from teaching summary)") throw new Error(`Unexpected label: ${label}`);
+      calls++;
+      // jsonrepair's fallback is lenient enough to "fix" many malformed
+      // strings into something parseable (e.g. "{not valid json" becomes
+      // {"not valid json": null}) — "{{{{{{{{" is the one jsonRepair.test.js
+      // already confirms even jsonrepair can't recover, so this genuinely
+      // exercises the invalidJson retry path instead of accidentally
+      // succeeding on the first attempt.
+      if (calls === 1) return { text: "{{{{{{{{", finishReason: "stop", usage: {}, model: "test-model", provider: "test", durationMs: 1 };
+      return fakeResponse(VALID_ASSESSMENT);
+    });
+
+    const pkg = await generateAssessmentForPackage({ summary: [VALID_CHAPTER], video_title: "T", subject: "S", transcript: "raw transcript" });
+    expect(calls).toBe(2);
+    expect(pkg.quiz?.length).toBeGreaterThan(0);
   });
 
   it("falls back to per-section recovery (raw transcript) if a returned section fails validation", async () => {

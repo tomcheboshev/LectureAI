@@ -61,6 +61,11 @@ export function assertNotTruncated(response, label) {
   if (response?.finishReason === "content_filter") {
     const err = new Error(`The AI declined to generate ${label} for this material (safety/content filter). Try different source material.`);
     err.userFacing = true;
+    // Non-transient by nature — an identical retry hits the same safety
+    // filter on the same content every time, so callers with a retry loop
+    // (fullGeneration.js) should give up immediately rather than burn an
+    // attempt + backoff delay on a guaranteed repeat.
+    err.permanent = true;
     throw err;
   }
 }
