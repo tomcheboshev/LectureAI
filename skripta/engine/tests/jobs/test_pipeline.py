@@ -1,6 +1,7 @@
 import base64
 from unittest.mock import AsyncMock
 
+from lectureai_engine.ai.retry import AiProviderError
 from lectureai_engine.jobs.events import EventBus
 from lectureai_engine.jobs.models import JobStatus, SourceInput
 from lectureai_engine.jobs.pipeline import run_job
@@ -110,6 +111,64 @@ class TestRunJob:
         while not queue.empty():
             events.append(queue.get_nowait().event)
         assert events[-1] == "failed"
+
+    async def test_a_raw_provider_error_on_one_chapter_does_not_cascade_to_the_whole_job(self):
+        # Regression test: asyncio.gather without return_exceptions
+        # propagates the FIRST exception and cancels every other in-flight
+        # task — a raw AiProviderError (network/timeout/quota/auth, as
+        # opposed to ChapterExplanationError's JSON/validation failures)
+        # used to do exactly that, silently failing the whole job over one
+        # chapter's transient provider hiccup. Caught via live testing.
+        job_store = InMemoryJobStore()
+        event_bus = EventBus()
+        job_id = job_store.create(owner_id="u1", package_id="p1")
+
+        provider = AsyncMock()
+        provider.chat_complete.side_effect = [
+            AiProviderError("temporarily overloaded", status=503),
+            FakeResponse('{"title": "B", "explanation": "E", "key_points": ["k"]}'),
+        ]
+
+        sources = [txt_source("a.txt", "# Chapter A\n\nContent A."), txt_source("b.txt", "# Chapter B\n\nContent B.")]
+        await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
+
+        assert job_store.get(job_id).status == JobStatus.DONE
+
+    async def test_a_permanent_provider_error_aborts_remaining_chapters_immediately(self):
+        job_store = InMemoryJobStore()
+        event_bus = EventBus()
+        job_id = job_store.create(owner_id="u1", package_id="p1")
+
+        provider = AsyncMock()
+        # Every call fails identically (e.g. a missing API key) — the second
+        # chapter should be skipped via abort_state rather than redundantly
+        # calling the provider again against a known-permanent problem.
+        provider.chat_complete.side_effect = AiProviderError("API key missing", permanent=True)
+
+        sources = [txt_source("a.txt", "# Chapter A\n\nContent A."), txt_source("b.txt", "# Chapter B\n\nContent B.")]
+        await run_job(job_id, sources, job_store=job_store, event_bus=event_bus, provider=provider)
+
+        # Both chapters "failed" overall (job has no usable content), but
+        # the provider should have been called far fewer times than if every
+        # chapter independently retried the same permanent failure — bounded
+        # concurrency (2) means both may already be in flight before the
+        # first one sets abort_state, so this asserts the ceiling, not an
+        # exact count.
+        assert job_store.get(job_id).status == JobStatus.FAILED
+        assert provider.chat_complete.call_count <= 2
+
+    async def test_marks_the_job_failed_when_every_chapter_fails(self):
+        job_store = InMemoryJobStore()
+        event_bus = EventBus()
+        job_id = job_store.create(owner_id="u1", package_id="p1")
+
+        provider = AsyncMock()
+        provider.chat_complete.return_value = FakeResponse("not valid json")
+
+        source = txt_source("a.txt", "# Chapter A\n\nContent A.")
+        await run_job(job_id, [source], job_store=job_store, event_bus=event_bus, provider=provider)
+
+        assert job_store.get(job_id).status == JobStatus.FAILED
 
     async def test_raises_a_clear_error_for_a_source_with_no_content(self):
         job_store = InMemoryJobStore()
