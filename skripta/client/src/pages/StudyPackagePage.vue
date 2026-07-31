@@ -34,7 +34,9 @@
     </div>
   </div>
 
-  <GenerationExperience v-else-if="pkg && (pkg.status !== 'completed' || celebrating)" :pkg="pkg" @finished="celebrating = false" />
+  <div v-else-if="pkg && (pkg.status !== 'completed' || celebrating)" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
+    <GenerationExperience :pkg="pkg" @finished="celebrating = false" />
+  </div>
 
   <div v-else-if="pkg" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <RouterLink to="/dashboard" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-primary transition mb-3">
