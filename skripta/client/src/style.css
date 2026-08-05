@@ -116,6 +116,17 @@ h1, h2, h3, h4 {
 }
 .animate-float { animation: float 6s ease-in-out infinite; }
 
+/* v-reveal directive (useScrollReveal.js) — one-shot fade/slide-up the
+   first time an element scrolls into view. Reduced-motion gets the final
+   state immediately rather than just a disabled transition — the global
+   `* { transition: none !important }` rule alone would otherwise leave
+   these elements permanently stuck at opacity:0. */
+.reveal-init { opacity: 0; transform: translateY(24px); transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+.reveal-init.reveal-visible { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .reveal-init { opacity: 1; transform: none; }
+}
+
 @keyframes mesh-drift-1 {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33% { transform: translate(4%, -6%) scale(1.08); }
@@ -148,6 +159,30 @@ h1, h2, h3, h4 {
 .mesh-gradient-bg .blob-1 { width: 42%; aspect-ratio: 1; top: -6%; left: 4%; background: var(--color-primary); animation: mesh-drift-1 18s ease-in-out infinite; }
 .mesh-gradient-bg .blob-2 { width: 38%; aspect-ratio: 1; top: 8%; right: 2%; background: var(--color-secondary); animation: mesh-drift-2 22s ease-in-out infinite; }
 .mesh-gradient-bg .blob-3 { width: 34%; aspect-ratio: 1; bottom: -8%; left: 30%; background: var(--color-accent); animation: mesh-drift-3 20s ease-in-out infinite; }
+
+/* Standalone drifting glow blob — same mesh-drift keyframes as above, used
+   one at a time (not grouped in .mesh-gradient-bg) to give a single section
+   (e.g. the dark landing page's Features/CTA) ambient motion without a full
+   second Three.js canvas. Fixed opacity, not theme-conditional — for
+   sections that commit to one dark look regardless of the app's light/dark
+   toggle (see LandingPage.vue). */
+.glow-orb { position: absolute; width: 32rem; aspect-ratio: 1; border-radius: 999px; filter: blur(90px); pointer-events: none; z-index: 0; opacity: 0.16; }
+.glow-orb-primary { top: -8rem; left: -6rem; background: var(--color-primary); animation: mesh-drift-1 20s ease-in-out infinite; }
+.glow-orb-cyan { bottom: -10rem; right: -8rem; background: var(--color-accent); animation: mesh-drift-2 24s ease-in-out infinite; }
+
+/* Slow breathing glow — used on the "how it works" step numbers and the
+   final CTA panel's background wash, so those spots keep a faint pulse of
+   life even between scroll-reveal events. */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 35%, transparent); }
+  50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-primary) 0%, transparent); }
+}
+.animate-pulse-glow { animation: pulse-glow 2.6s ease-in-out infinite; }
+@keyframes pulse-glow-bg {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+.animate-pulse-glow-bg { animation: pulse-glow-bg 4s ease-in-out infinite; }
 
 @keyframes shimmer {
   100% { transform: translateX(100%); }

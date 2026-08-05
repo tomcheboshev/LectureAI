@@ -13,7 +13,7 @@
     <!-- Hero -->
     <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center overflow-hidden">
       <div class="absolute inset-0 -z-10">
-        <GenerationBackground :progress="20" />
+        <GenerationBackground :progress="55" :intensity="1.7" />
         <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#05070f_75%)]"></div>
       </div>
 
@@ -55,13 +55,20 @@
     </section>
 
     <!-- Features -->
-    <section id="features" class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
-      <div class="text-center mb-14">
+    <section id="features" class="relative max-w-6xl mx-auto px-6 py-24 sm:py-32 overflow-hidden">
+      <div class="glow-orb glow-orb-primary" aria-hidden="true"></div>
+      <div class="glow-orb glow-orb-cyan" aria-hidden="true"></div>
+      <div v-reveal class="relative text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.features.heading") }}</h2>
         <p class="text-white/45 max-w-xl mx-auto">{{ t("landing.features.subheading") }}</p>
       </div>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        <div v-for="f in features" :key="f.key" class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:-translate-y-1 hover:border-white/[0.15] transition">
+      <div class="relative grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          v-for="(f, i) in features"
+          :key="f.key"
+          v-reveal="i * 80"
+          class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:-translate-y-1 hover:border-cyan-400/25 hover:shadow-[0_0_32px_-8px_rgba(34,211,238,0.25)] transition"
+        >
           <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-4" :class="f.tint">
             <component :is="f.icon" class="w-5.5 h-5.5" :class="f.color" />
           </div>
@@ -73,13 +80,13 @@
 
     <!-- How it works -->
     <section id="how-it-works" class="max-w-5xl mx-auto px-6 py-24 sm:py-32">
-      <div class="text-center mb-14">
+      <div v-reveal class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.howItWorks.heading") }}</h2>
         <p class="text-white/45">{{ t("landing.howItWorks.subheading") }}</p>
       </div>
       <div class="grid sm:grid-cols-3 gap-8">
-        <div v-for="(s, i) in steps" :key="s.key" class="relative text-center">
-          <div class="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-primary to-accent text-white font-display font-bold flex items-center justify-center mb-4 shadow-lg shadow-primary/20">
+        <div v-for="(s, i) in steps" :key="s.key" v-reveal="i * 120" class="relative text-center">
+          <div class="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-primary to-accent text-white font-display font-bold flex items-center justify-center mb-4 shadow-lg shadow-primary/20 animate-pulse-glow">
             {{ i + 1 }}
           </div>
           <h3 class="font-display font-bold mb-1.5">{{ t(`landing.howItWorks.${s.key}.title`) }}</h3>
@@ -90,11 +97,11 @@
 
     <!-- Testimonials -->
     <section class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
-      <div class="text-center mb-14">
+      <div v-reveal class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.testimonials.heading") }}</h2>
       </div>
       <div class="grid sm:grid-cols-3 gap-5">
-        <div v-for="ts in testimonials" :key="ts.key" class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6">
+        <div v-for="(ts, i) in testimonials" :key="ts.key" v-reveal="i * 80" class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:border-white/[0.15] transition">
           <p class="text-sm text-white/60 mb-4">"{{ t(`landing.testimonials.${ts.key}.quote`) }}"</p>
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-white text-xs font-bold">{{ ts.initials }}</div>
@@ -109,9 +116,9 @@
 
     <!-- FAQ -->
     <section id="faq" class="max-w-3xl mx-auto px-6 py-24 sm:py-32">
-      <h2 class="font-display font-bold text-3xl sm:text-4xl mb-10 text-center">{{ t("landing.faq.heading") }}</h2>
+      <h2 v-reveal class="font-display font-bold text-3xl sm:text-4xl mb-10 text-center">{{ t("landing.faq.heading") }}</h2>
       <div class="flex flex-col gap-3">
-        <details v-for="f in faq" :key="f.key" class="group rounded-xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-5 open:border-cyan-400/20 transition">
+        <details v-for="(f, i) in faq" :key="f.key" v-reveal="i * 70" class="group rounded-xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-5 open:border-cyan-400/20 transition">
           <summary class="flex items-center justify-between cursor-pointer font-semibold list-none">
             {{ t(`landing.faq.${f.key}.q`) }}
             <ChevronDownIcon class="w-5 h-5 text-white/35 group-open:rotate-180 group-open:text-cyan-300 transition-transform" />
@@ -123,8 +130,8 @@
 
     <!-- CTA -->
     <section class="max-w-4xl mx-auto px-6 pb-24">
-      <div class="relative overflow-hidden rounded-3xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] px-8 py-14 text-center shadow-2xl">
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(34,211,238,0.12),transparent_60%)]"></div>
+      <div v-reveal class="relative overflow-hidden rounded-3xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] px-8 py-14 text-center shadow-2xl">
+        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(34,211,238,0.14),transparent_60%)] animate-pulse-glow-bg"></div>
         <h2 class="relative font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.cta.heading") }}</h2>
         <p class="relative text-white/50 mb-8 max-w-lg mx-auto">{{ t("landing.cta.subheading") }}</p>
         <button class="relative inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 font-semibold text-white shadow-lg shadow-primary/30 hover:bg-primary-hover hover:-translate-y-0.5 transition" @click="router.push('/new')">
@@ -148,6 +155,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
+import { vReveal } from "../composables/useScrollReveal.js";
 import { softwareApplicationSchema } from "../seo/schema.js";
 import { PRICING_PLANS } from "../constants/pricing.js";
 import MarketingHeader from "../components/marketing/MarketingHeader.vue";

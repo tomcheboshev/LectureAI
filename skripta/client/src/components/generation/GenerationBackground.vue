@@ -16,6 +16,11 @@ const props = defineProps({
   // background feels a little more "energetic" as work progresses, without
   // pretending to encode any specific fact about what's happening.
   progress: { type: Number, default: 0 },
+  // Visual boost multiplier (point size/opacity/base drift speed) — the
+  // Generation Experience wants this calm (default 1, an ongoing task
+  // shouldn't be visually loud), while a marketing hero can afford to be
+  // more eye-catching. Read once at setup, not meant to change after mount.
+  intensity: { type: Number, default: 1 },
 });
 
 const canvasRef = ref(null);
@@ -68,10 +73,10 @@ useThreeScene(canvasRef, ({ canvas, width, height }) => {
     particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     particleGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const particleMaterial = new THREE.PointsMaterial({
-      size: 0.045,
+      size: 0.045 * props.intensity,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: Math.min(0.85 * props.intensity, 1),
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       sizeAttenuation: true,
@@ -96,7 +101,7 @@ useThreeScene(canvasRef, ({ canvas, width, height }) => {
     }
     const lineGeometry = new THREE.BufferGeometry();
     lineGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(linkPositions), 3));
-    const lineMaterial = new THREE.LineBasicMaterial({ color: "#3b82f6", transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending });
+    const lineMaterial = new THREE.LineBasicMaterial({ color: "#3b82f6", transparent: true, opacity: Math.min(0.12 * props.intensity, 0.4), blending: THREE.AdditiveBlending });
     lines = new THREE.LineSegments(lineGeometry, lineMaterial);
     group.add(lines);
 
@@ -115,11 +120,11 @@ useThreeScene(canvasRef, ({ canvas, width, height }) => {
     },
     onFrame(elapsed) {
       if (!ready) return;
-      const speed = 0.02 + (props.progress / 100) * 0.015;
+      const speed = (0.02 + (props.progress / 100) * 0.015) * props.intensity;
       group.rotation.y = elapsed * speed;
-      group.rotation.x = Math.sin(elapsed * 0.05) * 0.08;
-      camera.position.x = Math.sin(elapsed * 0.08) * 0.35;
-      camera.position.y = Math.cos(elapsed * 0.065) * 0.25;
+      group.rotation.x = Math.sin(elapsed * 0.05) * 0.08 * props.intensity;
+      camera.position.x = Math.sin(elapsed * 0.08) * 0.35 * props.intensity;
+      camera.position.y = Math.cos(elapsed * 0.065) * 0.25 * props.intensity;
       camera.lookAt(0, 0, 0);
     },
     onResize(w, h) {
