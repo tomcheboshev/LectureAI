@@ -767,6 +767,10 @@ export default {
       ],
     },
     backToDashboard: "Dashboard",
+    pendingSections: {
+      one: "1 section couldn't be generated yet due to a temporary AI provider issue — it's being retried automatically in the background and will appear here once ready.",
+      other: "{count} sections couldn't be generated yet due to a temporary AI provider issue — they're being retried automatically in the background and will appear here once ready.",
+    },
     header: {
       sourceCount: { one: "{count} source", other: "{count} sources" },
       transcriptQuality: "transcript: {quality}",

@@ -34,8 +34,8 @@ import { validateSections } from "../pipeline/packageValidator.js";
 import { recoverInvalidSections } from "../pipeline/recoveryManager.js";
 import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, assertNotTruncated, JSON_RETRY_CORRECTION } from "./callAi.js";
 import { MAX_CHUNK_ATTEMPTS } from "../pipeline/chunking.js";
+import { withAppLevelRetry } from "../pipeline/retryLoop.js";
 import { logAiUsage } from "../usageLogger.js";
-import { sleep } from "../../utils/sleep.js";
 
 // Runs the teaching half only. `images` is only ever attached here — the
 // assessment half (see generateAssessmentForPackage) never references
@@ -50,9 +50,8 @@ import { sleep } from "../../utils/sleep.js";
 // (see callAi.js); a permanent failure (bad API key, content-filter block,
 // quota exhaustion) still breaks immediately, never retried.
 async function generateTeachingHalf(input, ctx, images) {
-  let lastErr;
-  for (let attempt = 1; attempt <= MAX_CHUNK_ATTEMPTS; attempt++) {
-    try {
+  return withAppLevelRetry(
+    async (attempt, lastErr) => {
       const correction = lastErr?.invalidJson ? JSON_RETRY_CORRECTION : "";
       const response = await callAi({
         system: TEACHING_SYSTEM_PROMPT,
@@ -69,7 +68,7 @@ async function generateTeachingHalf(input, ctx, images) {
       // below — previously this ran after assertNotTruncated, so a
       // truncated (but still billed) response silently never reached
       // AiUsage at all.
-      logAiUsage(response, { ...ctx, kind: "generate" });
+      logAiUsage(response, { ...ctx, kind: "generate", retryCount: attempt - 1 });
       assertNotTruncated(response, "the teaching half of the study package");
 
       try {
@@ -77,14 +76,9 @@ async function generateTeachingHalf(input, ctx, images) {
       } catch (parseErr) {
         throw Object.assign(new Error(`teaching generation: invalid JSON (${parseErr.message})`), { invalidJson: true });
       }
-    } catch (err) {
-      lastErr = err;
-      console.warn(`[generate:teaching] attempt ${attempt}/${MAX_CHUNK_ATTEMPTS} failed: ${err.message}`);
-      if (err.permanent) break;
-      if (attempt < MAX_CHUNK_ATTEMPTS) await sleep(2000 * 2 ** (attempt - 1));
-    }
-  }
-  throw lastErr;
+    },
+    { maxAttempts: MAX_CHUNK_ATTEMPTS, label: "study package generation (teaching)" }
+  );
 }
 
 /**
@@ -143,9 +137,8 @@ export async function generateTeachingOnly(input, ctx = {}, images = []) {
 // Same retry pattern as generateTeachingHalf above — see that function's
 // comment for why this exists (this path previously had no retry at all).
 async function generateAssessmentHalf({ video_title, subject, distilledSummary, counts, material_category }, ctx) {
-  let lastErr;
-  for (let attempt = 1; attempt <= MAX_CHUNK_ATTEMPTS; attempt++) {
-    try {
+  return withAppLevelRetry(
+    async (attempt, lastErr) => {
       const correction = lastErr?.invalidJson ? JSON_RETRY_CORRECTION : "";
       const response = await callAi({
         system: buildAssessmentSynthesisSystemPrompt(),
@@ -158,7 +151,7 @@ async function generateAssessmentHalf({ video_title, subject, distilledSummary, 
       console.log(
         `[generate:assessment] model=${response.model} attempt=${attempt}/${MAX_CHUNK_ATTEMPTS} promptChars=${distilledSummary.length} responseChars=${response.text.length} finishReason=${response.finishReason} durationMs=${response.durationMs}`
       );
-      logAiUsage(response, { ...ctx, kind: "generate" });
+      logAiUsage(response, { ...ctx, kind: "generate", retryCount: attempt - 1 });
       assertNotTruncated(response, "the assessment half of the study package");
 
       try {
@@ -166,14 +159,9 @@ async function generateAssessmentHalf({ video_title, subject, distilledSummary, 
       } catch (parseErr) {
         throw Object.assign(new Error(`assessment generation: invalid JSON (${parseErr.message})`), { invalidJson: true });
       }
-    } catch (err) {
-      lastErr = err;
-      console.warn(`[generate:assessment] attempt ${attempt}/${MAX_CHUNK_ATTEMPTS} failed: ${err.message}`);
-      if (err.permanent) break;
-      if (attempt < MAX_CHUNK_ATTEMPTS) await sleep(2000 * 2 ** (attempt - 1));
-    }
-  }
-  throw lastErr;
+    },
+    { maxAttempts: MAX_CHUNK_ATTEMPTS, label: "study package generation (assessment)" }
+  );
 }
 
 export async function generateAssessmentForPackage({ summary, video_title, subject, material_category, transcript }, ctx = {}) {

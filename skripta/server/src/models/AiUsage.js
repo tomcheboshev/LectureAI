@@ -20,6 +20,18 @@ const AiUsageSchema = new Schema(
     candidatesTokens: Number,
     totalTokens: Number,
     estimatedCostUsd: Number,
+    // Reliability/monitoring fields (requirement 12: detect bottlenecks
+    // automatically) — durationMs is the real wall-clock time the call
+    // took; retryCount is how many APP-LEVEL retries (see
+    // ai/pipeline/retryLoop.js — bad/truncated JSON output, not the
+    // provider-level HTTP retry inside a single attempt) it took to get
+    // this successful result, 0 meaning it succeeded on the first try;
+    // cacheHit means this "call" cost nothing at all — served from
+    // ai/pipeline/responseCache.js without touching the provider or the
+    // rate limiter.
+    durationMs: Number,
+    retryCount: { type: Number, default: 0 },
+    cacheHit: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

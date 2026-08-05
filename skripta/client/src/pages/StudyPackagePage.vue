@@ -91,6 +91,18 @@
       </div>
     </div>
 
+    <!-- A source can be left "pending" (not failed) if the AI provider was
+         still unavailable after every retry — the package still completes
+         and is fully usable with whatever succeeded; the automatic recovery
+         sweep (server-side, see server/CLAUDE.md's reliability notes) keeps
+         retrying pending sections in the background with no action needed
+         here. This is shown plainly rather than silently, so a package with
+         fewer chapters than uploaded files doesn't read as a silent bug. -->
+    <div v-if="pendingSectionCount > 0" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 mb-6 text-sm text-slate-700 dark:text-slate-200">
+      <ArrowPathIcon class="w-4 h-4 shrink-0 mt-0.5 text-warning animate-spin" />
+      <p>{{ t("studyPackage.pendingSections", { count: pendingSectionCount }) }}</p>
+    </div>
+
     <div class="flex flex-col lg:flex-row gap-6">
       <!-- Tab nav -->
       <nav class="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible lg:w-56 shrink-0 pb-1 lg:pb-0 lg:sticky lg:top-20 lg:self-start">
@@ -532,6 +544,13 @@ const orderedSourceFilenames = computed(() =>
   [...(pkg.value?.sources || [])].sort((a, b) => a.order - b.order).map((s) => s.filename)
 );
 
+// See server/CLAUDE.md's reliability notes — a source that exhausted every
+// retry is marked "pending" (not dropped/failed), and the automatic
+// recovery sweep keeps retrying it in the background. Polling already
+// re-fetches the whole package periodically, so this naturally clears once
+// the sweep succeeds, with no extra polling logic needed here.
+const pendingSectionCount = computed(() => pkg.value?.generationCheckpoints?.filter((c) => c.status === "pending").length ?? 0);
+
 // Groups consecutive summary chapters by source_title so multi-file
 // packages can show one expandable section per uploaded document. A
 // single-source package has no source_title at all, so it collapses to one
@@ -627,11 +646,24 @@ function stopPolling() {
 // teaching generation (status) or the deferred, on-demand assessment half
 // (assessmentStatus, see ASSESSMENT_TAB_IDS above) — so polling keeps going
 // for whichever one is actually in flight.
-function isGenerating(p) {
+function isActivelyGenerating(p) {
   return (
     p.status === "queued" || p.status === "extracting" || p.status === "generating" || p.status === "saving" ||
     p.assessmentStatus === "generating"
   );
+}
+// A completed package can still have a source or two left "pending" (see
+// server/CLAUDE.md's reliability notes — every retry failed, but the rest
+// of the package saved fine) — the server's own background recovery sweep
+// retries those roughly every 10 minutes, so polling keeps going here too,
+// just at a much slower cadence than an active generation (see pollStatus's
+// own delay choice below) so the pendingSectionCount banner clears on its
+// own once recovery succeeds, with no page reload needed.
+function hasPendingSections(p) {
+  return p.status === "completed" && p.generationCheckpoints?.some((c) => c.status === "pending");
+}
+function isGenerating(p) {
+  return isActivelyGenerating(p) || hasPendingSections(p);
 }
 async function pollStatus() {
   try {
@@ -658,7 +690,13 @@ async function pollStatus() {
     }
     pkg.value = fresh;
     if (isGenerating(fresh)) {
-      pollTimer = setTimeout(pollStatus, 1800);
+      // Active generation still polls tight (1800ms) for a responsive
+      // progress bar; a completed package with only pending sections left
+      // has nothing moment-to-moment to show, and the server-side recovery
+      // sweep only runs every ~10 minutes anyway (see recoverySweep.js), so
+      // hammering the server every 1.8s for that whole window would be
+      // pure waste — poll it much slower instead.
+      pollTimer = setTimeout(pollStatus, isActivelyGenerating(fresh) ? 1800 : 15000);
     }
   } catch (e) {
     if (unmounted) return;

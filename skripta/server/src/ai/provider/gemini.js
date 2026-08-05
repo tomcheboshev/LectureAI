@@ -182,7 +182,7 @@ async function attemptModel(model, { system, messages, maxTokens, timeoutMs, res
   logger.info(`[gemini] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
 
   const startedAt = Date.now();
-  const data = await withRetry(() => fetchJson(`${BASE_URL}/models/${model}:generateContent`, body, timeoutMs), { retries: 1, label });
+  const data = await withRetry(() => fetchJson(`${BASE_URL}/models/${model}:generateContent`, body, timeoutMs), { label });
   const durationMs = Date.now() - startedAt;
 
   const candidate = data.candidates?.[0];
@@ -310,7 +310,7 @@ async function streamModel(model, { system, messages, maxTokens, timeoutMs, labe
 
         return { text, finishReason, usage, model };
       })(),
-    { retries: 1, label }
+    { label }
   );
   const durationMs = Date.now() - startedAt;
 

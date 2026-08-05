@@ -18,6 +18,7 @@ import { REGENERATABLE_SECTIONS, EXPLAIN_ACTIONS, buildCombinedSourceText } from
 import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/textCleaning.js";
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
 import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, updatePackageWithClonedContent } from "../services/structuredLecture.js";
+import { checkpointsBySource } from "../services/generationCheckpoints.js";
 import { buildStructuredLecture } from "../ai/pipeline/buildStructuredLecture.js";
 import {
   extractYoutubeVideoId,
@@ -406,7 +407,7 @@ async function runYoutubeGeneration(id, ownerId, { url, subject, difficulty, vid
 // whole generation — but only when at least one OTHER source has usable
 // content. A single-file upload with no usable text is still a real error;
 // there's nothing left to generate from.
-async function generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty }) {
+async function generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty }, existingCheckpoints = new Map()) {
   logStage(id, `Cleaning: checking ${extracted.length} extracted source(s) for usable text...`);
   const usable = extracted.filter((s) => s.extracted_text && s.extracted_text.trim().length >= 20);
   const droppedForContent = extracted.filter((s) => !usable.includes(s));
@@ -511,7 +512,8 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
       { sources: extracted, video_title: resolvedTitle, subject, difficulty },
       { ownerId, packageId: id },
       imageManifest,
-      onSourceDone
+      onSourceDone,
+      existingCheckpoints
     );
   }
   attachImageData(pkg, imageManifest);
@@ -586,11 +588,26 @@ async function runFilesGeneration(id, ownerId, { files, video_title, subject, di
 // persisted (no object storage in this app), so a retried package won't
 // re-attempt image extraction — an accepted degradation; a fresh upload is
 // the only way to get images back.
-async function runFilesRetry(id, ownerId, { sources, video_title, subject }) {
+//
+// Exported (not just used by the /retry route below) — services/reconcileJobs.js's
+// boot-time recovery sweep calls this directly to resume a package stranded
+// mid-generation by a server restart, the same way a user-triggered retry
+// does. Reusing this one function for both keeps "resume a files-based
+// generation" as a single code path rather than two implementations that
+// could drift.
+export async function runFilesRetry(id, ownerId, { sources, video_title, subject, generationCheckpoints }) {
   try {
     logStage(id, `Extracting: reusing ${sources.length} previously-saved source(s), no re-upload needed`);
     const extracted = sources.map((s) => ({ filename: s.filename, file_type: s.file_type, order: s.order, extracted_text: s.extracted_text, images: [] }));
-    await generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty: "auto" });
+    // Resume from checkpoints: a source with a "completed" checkpoint from
+    // the failed attempt this is retrying gets reused as-is instead of
+    // being regenerated (and re-billed) — see chunkedGeneration.js's
+    // generateStudyPackageChunked and services/generationCheckpoints.js.
+    const existingCheckpoints = checkpointsBySource({ generationCheckpoints });
+    if (existingCheckpoints.size) {
+      logStage(id, `Resuming: ${[...existingCheckpoints.values()].filter((c) => c.status === "completed").length} source(s) already completed previously`);
+    }
+    await generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty: "auto" }, existingCheckpoints);
   } catch (err) {
     console.error("Background file-retry generation failed:", err);
     await markFailed(id, err, "Could not process these files.");
@@ -962,7 +979,13 @@ router.post("/:id/retry", async (req, res) => {
     } else if (hasStoredSources) {
       await StudyPackage.updateOne({ _id: doc._id }, { status: "queued", progress: 0, $unset: { generationError: "", progressDetail: "" } });
       enqueue(
-        () => runFilesRetry(doc._id, req.userId, { sources: doc.sources, video_title: doc.metadata?.video_title, subject: doc.metadata?.subject }),
+        () =>
+          runFilesRetry(doc._id, req.userId, {
+            sources: doc.sources,
+            video_title: doc.metadata?.video_title,
+            subject: doc.metadata?.subject,
+            generationCheckpoints: doc.generationCheckpoints,
+          }),
         { priority: planLimits(req.user.plan).priority, meta: { ownerId: req.userId, packageId: doc._id, label: "retry-files" } }
       );
     } else {

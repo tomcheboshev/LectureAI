@@ -102,6 +102,34 @@ const StudyPackageSchema = new Schema(
       duration_seconds: Number,
       filename: String,
     },
+    // Per-source progress checkpoint for the chunked generation path (see
+    // ai/generation/chunkedGeneration.js and services/generationCheckpoints.js)
+    // — persisted the moment each source's chapters are ready, not held in
+    // memory until one final save at the end of the whole generation. This
+    // is what makes a mid-generation crash/restart recoverable:
+    // reconcileStrandedJobs can resume from whichever sources already
+    // completed instead of losing that (real, billed) AI work and
+    // regenerating the entire package from scratch. "pending" means every
+    // retry attempt so far failed but more remain (see MAX_CHECKPOINT_ATTEMPTS
+    // in generationCheckpoints.js); "failed" is terminal — the automatic
+    // recovery sweep stops retrying it, though a user-triggered retry of the
+    // whole package still tries again. Absent/empty for the single-call path
+    // (nothing to checkpoint mid-flight — one call either succeeds or
+    // doesn't) and for packages generated before this existed.
+    generationCheckpoints: {
+      type: [
+        {
+          sourceOrder: { type: Number, required: true },
+          status: { type: String, enum: ["completed", "pending", "failed"], required: true },
+          chapters: { type: [Schema.Types.Mixed], default: undefined },
+          corrections: { type: [Schema.Types.Mixed], default: undefined },
+          attempts: { type: Number, default: 0 },
+          lastError: String,
+        },
+      ],
+      default: undefined,
+    },
+
     // Present when generated from one or more uploaded files (multi-file
     // upload); each entry is one source document, in upload order.
     sources: {

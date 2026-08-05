@@ -2,6 +2,7 @@ import "dotenv/config";
 import mongoose from "mongoose";
 import app from "./app.js";
 import { reconcileStrandedJobs } from "./services/reconcileJobs.js";
+import { startRecoverySweep } from "./services/recoverySweep.js";
 import { purgeExpiredDeletions } from "./services/auth/deletion.js";
 import { purgeDeletedPackages } from "./services/packageDeletion.js";
 import { getProvider, getProviderName } from "./ai/provider/index.js";
@@ -112,6 +113,11 @@ async function start() {
   await mongoose.connect(MONGODB_URI);
   logger.info(`MongoDB connected: ${MONGODB_URI}`);
   await reconcileStrandedJobs();
+  // Catches the case reconcileStrandedJobs() can't: a package with a
+  // section still "pending" from a transient provider outage that cleared
+  // on its own while the server stayed up the whole time (no restart, so
+  // nothing else would ever come back and retry it) — see recoverySweep.js.
+  startRecoverySweep();
 
   // Same "no dedicated job runner, do maintenance work in the long-lived
   // Node process" posture as reconcileStrandedJobs() above, just recurring

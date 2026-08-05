@@ -9,6 +9,7 @@
 import { getProvider } from "../provider/index.js";
 import { acquireRateLimitSlot } from "../rateLimiter.js";
 import { estimateTokensFromChars } from "../provider/openrouter.js";
+import { hashPrompt, getCachedResponse, saveCachedResponse } from "../pipeline/responseCache.js";
 
 // Per-call-type output ceilings and timeouts. Without an explicit maxTokens,
 // a large package (many quiz/flashcard items, full worked solutions) has no
@@ -104,6 +105,24 @@ function estimateTokens(messages, systemText) {
 }
 
 export async function callAi({ system, messages, maxTokens, timeoutMs, label, json }) {
+  const provider = getProvider();
+  const model = provider.getModel();
+
+  // Content-addressed cache check, before the rate limiter and before any
+  // network call — see pipeline/responseCache.js for why this is safely
+  // cross-user (no owner/package in the key at all). A cache hit costs zero
+  // rate-limit budget and zero tokens, so it deliberately skips
+  // acquireRateLimitSlot entirely rather than "winning" a slot for free.
+  const promptHash = hashPrompt({ model, system, messages, json });
+  const cached = await getCachedResponse(promptHash).catch((err) => {
+    console.warn(`[pipeline] Cache lookup failed for ${label}, proceeding without it: ${err.message}`);
+    return null;
+  });
+  if (cached) {
+    console.log(`[pipeline] Cache hit for ${label} — reusing a previous response instead of calling the AI provider.`);
+    return { text: cached.text, finishReason: "stop", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, model: cached.model, provider: "cache", durationMs: 0, cacheHit: true };
+  }
+
   const payloadChars = JSON.stringify(messages).length;
   const estimatedInputTokens = estimateTokens(messages, system);
   console.log(
@@ -115,8 +134,7 @@ export async function callAi({ system, messages, maxTokens, timeoutMs, label, js
   // per-generation concurrency caps alone aren't enough.
   await acquireRateLimitSlot(estimatedInputTokens + maxTokens, label);
 
-  const provider = getProvider();
-  return provider.chatComplete({
+  const response = await provider.chatComplete({
     system,
     messages,
     maxTokens,
@@ -124,4 +142,17 @@ export async function callAi({ system, messages, maxTokens, timeoutMs, label, js
     label,
     responseFormat: json ? "json" : undefined,
   });
+
+  // Never cache a truncated ("length") or blocked ("content_filter")
+  // response — see responseCache.js's saveCachedResponse comment on why
+  // that would poison every future identical prompt with the same bad
+  // result. Fire-and-forget: a caching failure must never fail the actual
+  // generation it's decorating.
+  if (response.finishReason === "stop" && response.text) {
+    saveCachedResponse(promptHash, { text: response.text, model: response.model }).catch((err) =>
+      console.warn(`[pipeline] Failed to cache response for ${label}: ${err.message}`)
+    );
+  }
+
+  return response;
 }

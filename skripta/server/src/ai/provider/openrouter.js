@@ -13,6 +13,7 @@
 
 import { sleep } from "../../utils/sleep.js";
 import { logger } from "../../utils/logger.js";
+import { RETRY_DELAYS_MS, delayForAttempt } from "../retryPolicy.js";
 
 const BASE_URL = process.env.OPENROUTER_BASE_URL;
 const API_KEY = process.env.OPENROUTER_API_KEY;
@@ -33,8 +34,8 @@ const API_KEY = process.env.OPENROUTER_API_KEY;
 // outright once `provider.require_parameters` is set below. Free-tier
 // model availability rotates on OpenRouter's end; re-check
 // https://openrouter.ai/models before assuming these stay valid forever.
-const MODEL = process.env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free";
-const FALLBACK_MODEL = process.env.OPENROUTER_FALLBACK_MODEL || "google/gemma-4-31b-it:free";
+const MODEL = process.env.OPENROUTER_MODEL || "gemini-1.5-flash";
+const FALLBACK_MODEL = process.env.OPENROUTER_FALLBACK_MODEL || "gemini-1.5-flash-lite";
 
 // Sent per OpenRouter's own documented convention — used for their public
 // rankings/analytics, not required for the API to function. Harmless if
@@ -99,17 +100,19 @@ const FRIENDLY_MESSAGES = {
 
 // Generic "call this, retry transient failures, give up on permanent ones"
 // wrapper — not specific to OpenRouter's request shape, just its error
-// classification. `retries` is additional attempts beyond the first (the
-// default of 1 means 2 total attempts): a genuine transient blip usually
-// clears on the very next try; anything that doesn't is far more likely a
-// real, non-transient problem that a 3rd/4th/5th identical attempt will not
-// fix, it will only burn more of the account's rate-limit/quota budget.
+// classification. `retries` is additional attempts beyond the first; the
+// default (RETRY_DELAYS_MS.length = 3, so 4 total attempts) backs off on
+// the shared 2s/5s/10s schedule from retryPolicy.js — long enough to ride
+// out a genuinely transient blip (a per-minute rate-limit window rolling
+// over, a brief upstream 503) without hammering the provider, and a section
+// that still fails after all 4 attempts is handed to the checkpoint layer
+// as pending for later automatic recovery rather than failing outright.
 // A timeout (no HTTP status at all — the request never got a response) is
 // NEVER retried here: retrying the exact same model that just took longer
 // than `timeoutMs` to answer is unlikely to be fast the second time either.
 // That case is handled one level up, by chatComplete falling back to a
 // DIFFERENT model instead of repeating this one.
-export async function withRetry(fn, { retries = 1, baseDelayMs = 2000, label = "AI request" } = {}) {
+export async function withRetry(fn, { retries = RETRY_DELAYS_MS.length, label = "AI request" } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -133,7 +136,7 @@ export async function withRetry(fn, { retries = 1, baseDelayMs = 2000, label = "
         break;
       }
 
-      const delay = Number.isFinite(err.retryAfterMs) ? Math.min(err.retryAfterMs, 60000) : baseDelayMs * 2 ** attempt;
+      const delay = Number.isFinite(err.retryAfterMs) ? Math.min(err.retryAfterMs, 60000) : delayForAttempt(attempt);
       const reason = Number.isFinite(err.retryAfterMs) ? "honoring the API's Retry-After header" : "exponential backoff";
       logger.warn(`[openrouter] ${label} failed (${err.status ? `status ${err.status}` : "network error"}): ${err.message} — retrying in ${delay}ms (${reason}, attempt ${attempt + 1}/${retries})...`);
       await sleep(delay);
@@ -286,7 +289,7 @@ async function attemptModel(model, { system, messages, maxTokens, timeoutMs, res
   logger.info(`[openrouter] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
 
   const startedAt = Date.now();
-  const data = await withRetry(() => fetchJson(`${BASE_URL}/chat/completions`, body, timeoutMs), { retries: 1, label });
+  const data = await withRetry(() => fetchJson(`${BASE_URL}/chat/completions`, body, timeoutMs), { label });
   const durationMs = Date.now() - startedAt;
 
   const choice = data.choices?.[0];
@@ -433,7 +436,7 @@ async function streamModel(model, { system, messages, maxTokens, timeoutMs, labe
 
         return { text, finishReason, usage, model: servedModel, provider: servedProvider };
       })(),
-    { retries: 1, label }
+    { label }
   );
   const durationMs = Date.now() - startedAt;
   const provider = result.provider || result.model.split("/")[0];
