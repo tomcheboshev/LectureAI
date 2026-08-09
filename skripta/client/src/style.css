@@ -211,30 +211,22 @@ h1, h2, h3, h4 {
   * { animation: none !important; transition: none !important; }
 }
 
-/* Callout boxes (definition/concept/example/mistake/warning/tip/exam/info) —
-   shared by rich-content-block, prose-chat, and InfoCard.vue. Deliberately
-   restrained palette (Notion/GitBook/Stripe Docs, not "rainbow UI"): blue
-   carries every editorial/notice box (definition, tip, exam), green is
-   reserved for concept reinforcement, gray for neutral reference material
-   (example, info), and red/amber are kept ONLY for genuine alerts (mistake,
-   warning) — distinct boxes are told apart by icon + label, not by each
-   getting its own hue. */
+/* Callout markers (definition/concept/example/mistake/warning/tip/exam/info) — shared by
+   useMarkdown.js's fenced callouts AND InfoCard.vue, used across Summary/Concepts/Notes/Learning Path.
+   v2 of this system (see the redesign spec's "Revision history" for why): a left accent bar, no full
+   border, no shadow, no icon — matching the pattern .rich-quote already used for blockquotes. A boxed,
+   shadowed, tinted card was judged still "a card" even at low opacity. Background fill is now the
+   exception (example/info only, per the redesign's own "subtle background / indentation" example),
+   not the default for every variant. */
 .callout {
-  display: flex;
-  gap: 0.7em;
-  border-radius: 0.85rem;
-  border-width: 1.5px;
-  border-style: solid;
-  padding: 0.85em 1em;
-  margin: 0.85em 0;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  padding: 0.15em 0 0.15em 1em;
+  margin: 1em 0;
+  border-left: 3px solid transparent;
 }
-.callout-icon { flex-shrink: 0; width: 1.15em; height: 1.15em; margin-top: 0.15em; }
-/* min-width: 0 overrides the flex-item default (min-width: auto), which
-   otherwise refuses to shrink below the content's natural width — without
-   it, a wide KaTeX formula or long label forces this flex row (and every
-   block ancestor up to <html>) to grow past the viewport instead of
-   wrapping/scrolling internally via .katex-display-wrap's overflow-x. */
+/* Icon is optional now (InfoCard.vue only renders it when a caller still passes one — e.g. Concepts/
+   Notes/Learning Path). .callout is no longer display:flex, so an icon (when present) flows inline
+   before the label instead of sitting in its own flex column. */
+.callout-icon { display: inline-block; width: 1em; height: 1em; margin-right: 0.4em; vertical-align: -0.15em; }
 .callout-body { min-width: 0; }
 .callout-body :where(p) { margin: 0 0 0.4em; }
 .callout-body :where(p:last-child) { margin-bottom: 0; }
@@ -248,24 +240,23 @@ h1, h2, h3, h4 {
   margin-bottom: 0.3em;
   opacity: 0.85;
 }
-.callout-definition, .callout-tip, .callout-exam {
-  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
-  border-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
-}
+.callout-definition, .callout-tip, .callout-exam { border-left-color: var(--color-primary); }
 .callout-definition .callout-label, .callout-tip .callout-label, .callout-exam .callout-label { color: var(--color-primary); }
 .dark .callout-definition .callout-label, .dark .callout-tip .callout-label, .dark .callout-exam .callout-label { color: #a5b4fc; }
-.callout-concept { background: color-mix(in srgb, var(--color-success) 7%, transparent); border-color: color-mix(in srgb, var(--color-success) 25%, transparent); }
+.callout-concept { border-left-color: var(--color-success); }
 .callout-concept .callout-label { color: var(--color-success); }
 .callout-example, .callout-info {
+  border-left-color: var(--color-neutral-300);
   background: var(--color-neutral-50);
-  border-color: var(--color-neutral-200);
+  padding: 0.6em 0 0.6em 1em;
+  border-radius: 0 0.4rem 0.4rem 0;
 }
 .callout-example .callout-label, .callout-info .callout-label { color: var(--color-neutral-600); }
-.dark .callout-example, .dark .callout-info { background: color-mix(in srgb, currentColor 5%, transparent); border-color: color-mix(in srgb, currentColor 16%, transparent); }
+.dark .callout-example, .dark .callout-info { border-left-color: var(--color-border-dark); background: color-mix(in srgb, currentColor 4%, transparent); }
 .dark .callout-example .callout-label, .dark .callout-info .callout-label { color: rgb(148 163 184); }
-.callout-mistake { background: color-mix(in srgb, var(--color-danger) 6%, transparent); border-color: color-mix(in srgb, var(--color-danger) 25%, transparent); }
+.callout-mistake { border-left-color: var(--color-danger); }
 .callout-mistake .callout-label { color: var(--color-danger); }
-.callout-warning { background: color-mix(in srgb, var(--color-warning) 8%, transparent); border-color: color-mix(in srgb, var(--color-warning) 28%, transparent); }
+.callout-warning { border-left-color: var(--color-warning); }
 .callout-warning .callout-label { color: #92620a; }
 .dark .callout-warning .callout-label { color: var(--color-warning); }
 
@@ -359,7 +350,16 @@ h1, h2, h3, h4 {
    line-to-line than a page that's merely well-used; multi-column material
    (concept cards, notes grids) is what actually benefits from the extra
    width, not a single running paragraph. */
-.rich-content-block { overflow-wrap: anywhere; max-width: 124ch; }
+/* Prose-tier width — see docs/superpowers/specs/2026-08-09-study-notes-reading-experience-design.md
+   §"Container hierarchy / width system". This is the value STUDY_NOTES_SPEC.md §6 always specified;
+   a later pass widened it to 124ch trying to "use the space," which was the wrong lever — the actual
+   fix is .chapter-reading-column below, not a wider prose measure. */
+.rich-content-block { overflow-wrap: anywhere; max-width: 72ch; }
+
+/* Column-tier width — wraps the ENTIRE chapter body (both prose-tier children using
+   .rich-content-block at 72ch, and column-tier children — tables/code/images — using the full width
+   this class allows). Two deliberate tiers instead of one uniform cap or an uncapped column. */
+.chapter-reading-column { max-width: 60rem; }
 .rich-content-block :where(p) { margin: 0 0 1em; line-height: 1.75; }
 .rich-content-block :where(p:last-child) { margin-bottom: 0; }
 .rich-content-block :where(strong) { font-weight: 700; color: var(--color-primary); }
@@ -376,14 +376,11 @@ h1, h2, h3, h4 {
 }
 .dark .rich-content-block :where(code) { background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
 
-/* Plain typographic chapter sub-fields (easy_explanation/advanced_explanation/
-   real_world_analogy — see STUDY_NOTES_REDESIGN_SPEC.md §5) — deliberately
-   NOT a colored InfoCard box like the callout system: hierarchy comes from
-   the small-caps label + spacing alone. Callouts stay reserved for
-   common_mistakes/memory_trick/exam_tip, the fields that are genuinely
-   alert-worthy rather than just "more explanation." */
-.chapter-subfield { margin-bottom: 1.1em; }
-.chapter-subfield .subfield-label {
+/* Plain typographic chapter fields (easy_explanation/advanced_explanation/real_world_analogy) —
+   ChapterField.vue. Secondary text is recessed by SIZE (0.95rem), not just color, so it reads as
+   clearly subordinate to the chapter's main description — not just a fainter copy of the same text. */
+.chapter-field { margin-bottom: 1.1em; }
+.chapter-field .subfield-label {
   display: block;
   font-family: var(--font-mono);
   font-size: 0.7rem;
@@ -392,20 +389,22 @@ h1, h2, h3, h4 {
   color: var(--color-neutral-400);
   margin-bottom: 0.3em;
 }
-.dark .chapter-subfield .subfield-label { color: var(--color-neutral-500); }
+.dark .chapter-field .subfield-label { color: var(--color-neutral-500); }
+.chapter-field-body { font-size: 0.95rem; line-height: 1.7; color: var(--color-neutral-600); }
+.dark .chapter-field-body { color: var(--color-neutral-300); }
+.chapter-field-body.italic { font-style: italic; }
 
-/* Neutral formula box — a formula is reference material to consult, not an
-   editorial aside, so it gets a plain border instead of one more competing
-   InfoCard hue (formulas previously shared the "definition" blue with
-   advanced_explanation, adding to the color-per-field problem). */
-.formula-card {
-  border: 1px solid var(--color-neutral-200);
-  border-radius: var(--radius-card);
-  padding: 1rem 1.25rem;
-}
-.dark .formula-card { border-color: var(--color-border-dark); background: color-mix(in srgb, white 2%, transparent); }
-.formula-card .formula-card-name { font-size: 0.8rem; font-weight: 700; color: var(--color-neutral-500); }
-.dark .formula-card .formula-card-name { color: var(--color-neutral-400); }
+/* Formula block — deliberately NOT a bordered card (the redesign's stricter bar: "do not put every
+   formula inside a giant card"). A hairline top rule + spacing is enough separation; the KaTeX
+   rendering itself is the visual signal. */
+.formula-block { padding-top: 1rem; margin: 1.25rem 0; border-top: 1px solid var(--color-neutral-200); }
+.dark .formula-block { border-top-color: var(--color-border-dark); }
+.formula-block-name { font-size: 0.8rem; font-weight: 700; color: var(--color-neutral-500); text-transform: uppercase; letter-spacing: 0.03em; }
+.dark .formula-block-name { color: var(--color-neutral-400); }
+.formula-block-eq { font-size: 1.15rem; margin: 0.5rem 0; color: var(--color-ink); }
+.dark .formula-block-eq { color: var(--color-ink-dark); }
+.formula-block-meta { font-size: 0.85rem; color: var(--color-neutral-500); margin-top: 0.35rem; }
+.dark .formula-block-meta { color: var(--color-neutral-400); }
 .rich-content-block .rich-heading {
   font-family: var(--font-display);
   font-weight: 700;
@@ -430,6 +429,10 @@ h1, h2, h3, h4 {
 }
 .dark .rich-content-block h6.rich-heading { color: var(--color-neutral-400); }
 
+/* Chapter title — was text-lg (18px) inline in StudyPackagePage.vue, barely bigger than body text.
+   28px/extrabold is the single biggest "doesn't feel like a chapter" fix from the redesign. */
+.chapter-title { font-family: var(--font-display); font-weight: 800; font-size: 1.75rem; line-height: 1.25; letter-spacing: -0.01em; }
+
 /* Blockquote asides (> ...) — a restrained left-accent bar, muted italic
    text, matching the Notion/GitBook editorial voice the callouts already use
    rather than a heavy quote block. */
@@ -442,20 +445,60 @@ h1, h2, h3, h4 {
 }
 .dark .rich-content-block :where(blockquote.rich-quote) { color: var(--color-neutral-300); }
 
-/* Soft academic text highlighting — ==text== in generated content (see
-   useMarkdown.js's renderInline). Deliberately low-saturation, rounded,
-   never the harsh default-yellow <mark>; a plain "background" variable so a
-   future second/third tone (e.g. a distinct color for formula call-outs
-   inline in prose) is one more rule, not a redesign. */
+/* Highlight (==text==). Was a faint tint indistinguishable from the ambient amount of primary-indigo
+   already on the page (bold terms, headings, links, badges all use the same hue) — the fix is a
+   solid, higher-opacity "marker pen" fill, a different visual DIMENSION from bold-as-color-only, not a
+   new hue (still one primary accent, per STUDY_NOTES_SPEC.md §7). */
 mark.hl {
-  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 30%, transparent);
   color: inherit;
-  border-radius: 0.3em;
+  border-radius: 0.25em;
   padding: 0.05em 0.3em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 28%, transparent); color: var(--color-ink-dark); }
+.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 40%, transparent); color: var(--color-ink-dark); }
+
+/* Numbered steps (algorithms_or_processes) — NumberedSteps.vue. */
+.numbered-steps { list-style: none; padding: 0; margin: 0.8em 0; }
+.numbered-steps-item { display: flex; gap: 0.75em; margin-bottom: 0.65em; line-height: 1.7; }
+.numbered-steps-badge {
+  flex-shrink: 0; width: 1.5em; height: 1.5em; border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary); font-size: 0.75rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; margin-top: 0.1em;
+}
+
+/* Key takeaways (key_points) — KeyTakeaways.vue. Previously a plain, undifferentiated <ul>; a chapter's
+   single most exam-critical list now gets a distinct closing treatment: a hairline top rule (not a
+   box), a label, and check-mark markers instead of bullets. */
+.key-takeaways { margin-top: 1.5em; padding-top: 1em; border-top: 1px solid var(--color-neutral-200); }
+.dark .key-takeaways { border-top-color: var(--color-border-dark); }
+.key-takeaways-label {
+  font-family: var(--font-display); font-weight: 700; font-size: 0.72rem;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-neutral-500); margin-bottom: 0.6em;
+}
+.dark .key-takeaways-label { color: var(--color-neutral-400); }
+.key-takeaways-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5em; }
+.key-takeaways-list li { padding-left: 1.4em; position: relative; line-height: 1.7; }
+.key-takeaways-list li::before { content: "\2713"; position: absolute; left: 0; color: var(--color-primary); font-weight: 700; font-size: 0.85em; }
+
+/* Chapter "on this page" TOC rail — ChapterToc.vue. Sticky within its own chapter's flex row (CSS
+   position:sticky naturally releases once that chapter block scrolls past — no scroll-boundary JS
+   needed), xl: breakpoint only (see StudyPackagePage.vue integration). */
+.chapter-toc {
+  position: sticky; top: 5rem; display: flex; flex-direction: column; gap: 0.35em;
+  padding-left: 1em; border-left: 1px solid var(--color-neutral-200);
+}
+.dark .chapter-toc { border-left-color: var(--color-border-dark); }
+.chapter-toc-label {
+  font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--color-neutral-400); margin-bottom: 0.4em;
+}
+.chapter-toc-link { font-size: 0.82rem; color: var(--color-neutral-500); line-height: 1.5; padding: 0.15em 0; transition: color 0.15s ease; }
+.chapter-toc-link:hover { color: var(--color-ink); }
+.dark .chapter-toc-link:hover { color: var(--color-ink-dark); }
+.chapter-toc-link-active { color: var(--color-primary); font-weight: 600; }
 
 /* Shared form field style (auth pages, settings, upload) */
 .input-field {
