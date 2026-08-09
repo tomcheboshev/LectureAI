@@ -47,6 +47,18 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+// Some AI-generated "step-by-step" list items already start with their own
+// ordinal ("1. Compare target against the root...") because the model is
+// naturally writing numbered instructions — if a component then ALSO adds
+// its own numbered marker (a CSS list-style or a manual badge), the result
+// shows the number twice ("1. 1. Compare..."). Strip it once, at render
+// time, rather than trying to prevent the model from ever writing it.
+const LEADING_ORDINAL_RE = /^\s*(?:\d+[.)]|[-*])\s+/;
+
+export function stripLeadingOrdinal(text) {
+  return String(text ?? "").replace(LEADING_ORDINAL_RE, "");
+}
+
 export function highlightCode(lang, code) {
   try {
     if (lang && hljs.getLanguage(lang)) {
