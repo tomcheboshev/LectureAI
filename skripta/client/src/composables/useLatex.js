@@ -31,7 +31,21 @@ function escapeAttr(str) {
 // a math span (see renderLatexSegments below) — LaTeX commands starting
 // with "n" (\neq, \nabla, \notin, \newline) live inside $...$/$$...$$ and
 // must never pass through this function.
-const LITERAL_NEWLINE_ARTIFACT_RE = /\\n(?=\s|\\|$)/g;
+//
+// The lookahead's last alternative, [^a-z], is deliberate: a literal `\n`
+// artifact is converted UNLESS the character right after it is a lowercase
+// letter — which is what every real LaTeX \n-command (\neq, \nabla,
+// \notin, \newline, \nu, \ni, \nmid...) looks like at this one character
+// of lookahead, and is the only signal available without hardcoding a
+// macro-name list. This is belt-and-suspenders — renderLatexSegments never
+// actually hands this function math content — but it also means a rare
+// compound case is deliberately left unconverted: two artifacts in a row
+// where the second is immediately followed by a lowercase word (e.g. an
+// artifact-laden paragraph break right before a lowercase-starting
+// sentence) still shows one literal `\n`. Accepted as a known limitation
+// rather than a masked bug — the common single-artifact case (the shape
+// the reported bug actually takes) is what this fixes.
+const LITERAL_NEWLINE_ARTIFACT_RE = /\\n(?=\s|\\|$|[^a-z])/g;
 const STRAY_SLASH_N_RE = /(?<=\s|^)\/n(?=\s|$)/g;
 
 export function normalizeTextArtifacts(text) {
