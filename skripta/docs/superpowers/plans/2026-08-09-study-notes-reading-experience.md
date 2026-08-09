@@ -139,7 +139,21 @@ Open `client/src/composables/useLatex.js`. Add this after `escapeAttr` (around l
 // a math span (see renderLatexSegments below) — LaTeX commands starting
 // with "n" (\neq, \nabla, \notin, \newline) live inside $...$/$$...$$ and
 // must never pass through this function.
-const LITERAL_NEWLINE_ARTIFACT_RE = /\\n(?=\s|\\|$)/g;
+//
+// The lookahead's last alternative, [^a-z], is deliberate: a literal `\n`
+// artifact is converted UNLESS the character right after it is a lowercase
+// letter — which is what every real LaTeX \n-command (\neq, \nabla,
+// \notin, \newline, \nu, \ni, \nmid...) looks like at this one character
+// of lookahead, and is the only signal available without hardcoding a
+// macro-name list. This is belt-and-suspenders — renderLatexSegments never
+// actually hands this function math content — but it also means a rare
+// compound case is deliberately left unconverted: two artifacts in a row
+// where the second is immediately followed by a lowercase word (e.g. an
+// artifact-laden paragraph break right before a lowercase-starting
+// sentence) still shows one literal `\n`. Accepted as a known limitation
+// rather than a masked bug — the common single-artifact case (the shape
+// the reported bug actually takes) is what this fixes.
+const LITERAL_NEWLINE_ARTIFACT_RE = /\\n(?=\s|\\|$|[^a-z])/g;
 const STRAY_SLASH_N_RE = /(?<=\s|^)\/n(?=\s|$)/g;
 
 export function normalizeTextArtifacts(text) {
@@ -188,34 +202,43 @@ export function renderLatexSegments(rawText) {
 
 - [ ] **Step 3: Verify with a throwaway script**
 
-```bash
-node --input-type=module -e "
-import { normalizeTextArtifacts } from './client/src/composables/useLatex.js';
+Do NOT use `node -e "..."` with inline backslash-escaped test strings for this one — multiple layers of
+shell and JS-string escaping make it very easy to end up testing something other than what you think (a
+prior run of this exact task hit this: the escaped test input silently collapsed into a string that already
+contained a real newline before `normalizeTextArtifacts` ever ran, so the assertion passed without
+exercising the code at all). Write a real temporary file instead:
+
+Create `/tmp/verify-task2.mjs` (or your platform's temp dir) with this exact content:
+```js
+import { normalizeTextArtifacts, renderLatexSegments } from "client/src/composables/useLatex.js";
+
 const cases = [
-  ['First point.\\\\nSecond point.', 'First point.\nSecond point.'],
-  ['Line one /n Line two', 'Line one \n Line two'],
-  ['km/h is a valid unit', 'km/h is a valid unit'],
-  ['A trailing backslash\\\\n', 'A trailing backslash\n'],
+  ["First point.\nSecond point.".replace("\n", "\\n"), "First point.\nSecond point."],
+  ["\\neq y", "\\neq y"],
+  ["\\nabla f", "\\nabla f"],
+  ["\\notin S", "\\notin S"],
+  ["\\newline", "\\newline"],
+  ["Item one.\\n2. Item two.", "Item one.\n2. Item two."],
+  ["km/h is a valid unit", "km/h is a valid unit"],
 ];
 let ok = true;
 for (const [input, expected] of cases) {
   const got = normalizeTextArtifacts(input);
-  if (got !== expected) { ok = false; console.error('FAIL', JSON.stringify(input), '->', JSON.stringify(got), 'expected', JSON.stringify(expected)); }
+  const pass = got === expected;
+  if (!pass) ok = false;
+  console.log(pass ? "PASS" : "FAIL", JSON.stringify(input), "->", JSON.stringify(got), pass ? "" : "expected " + JSON.stringify(expected));
 }
-console.log(ok ? 'PASS' : 'FAIL');
-"
-```
-Expected: `PASS`. Then confirm the math-boundary safety manually:
-```bash
-node --input-type=module -e "
-import { renderLatexSegments } from './client/src/composables/useLatex.js';
-const out = renderLatexSegments('The rule is \$x \\\\neq y\$ always.');
-console.log(out.includes('\\\\neq') || out.includes('neq') ? 'contains neq token (check katex output manually)' : 'FAIL: neq missing');
+console.log(ok ? "ALL PASS" : "SOME FAILED");
+
+const out = renderLatexSegments("The rule is $x \\neq y$ always.");
+console.log(out.includes("katex") ? "PASS math rendered" : "FAIL: katex output missing");
 console.log(out);
-"
 ```
-Confirm the printed HTML contains KaTeX-rendered output for `\neq` (a `<span class=\"katex\">` block), not a
-broken/split formula — this proves the LaTeX-command collision case is safe.
+(Adjust the relative import path to `useLatex.js` if your temp file isn't at the repo root — an absolute
+path is safest.) Run it with `node /tmp/verify-task2.mjs` (or `node --experimental-vm-modules` isn't
+needed — plain ESM `node` handles `.mjs` natively). Every case must print `PASS`, the summary line must read
+`ALL PASS`, and the math check must print `PASS math rendered` with a `<span class="katex">`-containing
+output for `\neq` — not broken/split. Delete the temp file when done.
 
 - [ ] **Step 4: Commit**
 
