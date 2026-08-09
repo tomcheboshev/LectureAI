@@ -16,6 +16,30 @@ function escapeAttr(str) {
   return String(str ?? "").replace(/"/g, "&quot;");
 }
 
+// Fixes two rendering-artifact classes that should never reach a student:
+// (1) a literal two-character `\n` (backslash + "n") surviving in a string
+//     instead of a real newline — happens when a value gets escaped twice
+//     somewhere upstream (`\n` re-escaped to `\\n`, which JSON.parse then
+//     decodes back to the literal two characters instead of a real
+//     newline). Only converts `\n` immediately followed by whitespace,
+//     another backslash, or end-of-string — never mid-word — so it can't
+//     eat a legitimate backslash the way a blind global replace would.
+// (2) a stray `/n` artifact, matched conservatively (whitespace-bounded on
+//     both sides) so it can never match inside a real word or unit like
+//     "km/h".
+// Callers MUST only pass this text that's already confirmed to be outside
+// a math span (see renderLatexSegments below) — LaTeX commands starting
+// with "n" (\neq, \nabla, \notin, \newline) live inside $...$/$$...$$ and
+// must never pass through this function.
+const LITERAL_NEWLINE_ARTIFACT_RE = /\\n(?=\s|\\|$)/g;
+const STRAY_SLASH_N_RE = /(?<=\s|^)\/n(?=\s|$)/g;
+
+export function normalizeTextArtifacts(text) {
+  return String(text ?? "")
+    .replace(LITERAL_NEWLINE_ARTIFACT_RE, "\n")
+    .replace(STRAY_SLASH_N_RE, "\n");
+}
+
 function renderMath(expr, displayMode) {
   try {
     const html = katex.renderToString(expr, { throwOnError: false, displayMode, strict: "ignore" });
@@ -62,12 +86,12 @@ export function renderLatexSegments(rawText) {
   let out = "";
   let lastIndex = 0;
   for (const match of rawText.matchAll(MATH_PATTERN)) {
-    out += escapeHtml(rawText.slice(lastIndex, match.index));
+    out += escapeHtml(normalizeTextArtifacts(rawText.slice(lastIndex, match.index)));
     const [full, block, inline] = match;
     out += block !== undefined ? renderMath(block.trim(), true) : renderMath(inline.trim(), false);
     lastIndex = match.index + full.length;
   }
-  out += escapeHtml(rawText.slice(lastIndex));
+  out += escapeHtml(normalizeTextArtifacts(rawText.slice(lastIndex)));
   return out;
 }
 
