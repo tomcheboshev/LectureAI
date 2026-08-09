@@ -281,16 +281,14 @@ default) — `renderCallout`'s existing "accent + label only" convention (which 
 already correct) is the one every callout now matches, closing the two-code-paths inconsistency found in
 Bug E above.
 
-**Scope note — flagging one deliberate boundary decision:** `.callout`/`.callout-*` is shared CSS, also
-used by `InfoCard.vue` instances in the Concepts, Notes, and Learning-Path tabs (confirmed via grep) which
-are otherwise out of scope for this pass. Redefining the shared CSS class necessarily lightens those boxes
-too, even though their tab *layouts* (grids, card-per-concept structure) are untouched. The alternative —
-a second, parallel CSS class family used only by the Summary tab — would mean two competing "callout"
-systems in the codebase simultaneously, which is exactly what item 18 (§"clean up the old design") asks to
-avoid. Recommendation: accept the shared-CSS restraint improvement everywhere (it's a strict calm-down, not
-a layout change, and is very unlikely to read as a regression on those tabs), and call this out explicitly
-so it's a deliberate choice, not a surprise. **If you'd rather those tabs stay pixel-identical, say so and
-this becomes a duplicated class family instead** — noted as an open question below.
+**Scope decision (confirmed with user):** `.callout`/`.callout-*` is shared CSS, also used by `InfoCard.vue`
+instances in the Concepts, Notes, and Learning-Path tabs (confirmed via grep) which are otherwise out of
+scope for this pass. Redefining the shared CSS class necessarily lightens those boxes too, even though
+their tab *layouts* (grids, card-per-concept structure) are untouched. The alternative — a second, parallel
+CSS class family used only by the Summary tab — would mean two competing "callout" systems in the codebase
+simultaneously, which is exactly what item 18 (§"clean up the old design") asks to avoid. **Decided: apply
+the lighter treatment site-wide** — one shared callout system, not a duplicated one; Concepts/Notes/
+Learning-Path get calmer callouts as a side effect, but their layouts are unchanged.
 
 ### 4. Content-type → treatment mapping
 
