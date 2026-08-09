@@ -59,6 +59,21 @@ export function stripLeadingOrdinal(text) {
   return String(text ?? "").replace(LEADING_ORDINAL_RE, "");
 }
 
+// Deterministic slug for a heading's DOM id — used both when rendering the
+// heading itself (renderBlock, below) and when building the "on this page"
+// TOC list from the same source text (extractHeadingSections) — one
+// function, so the two never drift out of sync with each other.
+export function slugifyHeading(text) {
+  return String(text ?? "")
+    .replace(/\$\$?[\s\S]*?\$\$?/g, "") // drop inline/display math — not slug-safe and not needed for readability
+    .replace(/[*`_]/g, "") // strip markdown emphasis/code markers
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 60) || "section";
+}
+
 export function highlightCode(lang, code) {
   try {
     if (lang && hljs.getLanguage(lang)) {
@@ -145,13 +160,70 @@ function extractTables(text, placeholders) {
   return out.join("\n");
 }
 
+// Matches a single-line ATX heading (# through ####) — shared between
+// renderBlock's heading branch and extractHeadingSections so the rendered
+// heading and the "on this page" TOC list are always driven by identical
+// heading detection and can never drift apart.
+const HEADING_RE = /^(#{1,4})\s+(.+)$/;
+
+// Renders one blank-line-delimited block (heading, list, paragraph, or a
+// placeholder token for a piece already rendered up front — code/math/table).
+// Split out of renderMarkdown as a named function so extractHeadingSections
+// (and renderMarkdown's own idPrefix option) can share HEADING_RE/
+// slugifyHeading without duplicating the heading-detection logic.
+function renderBlock(block, idPrefix) {
+  const trimmedBlock = block.trim();
+  if (/^CODEBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
+  if (/^MATHBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
+  if (/^TABLEPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
+
+  const headingMatch = trimmedBlock.match(HEADING_RE);
+  if (headingMatch && !trimmedBlock.includes("\n")) {
+    const level = Math.min(headingMatch[1].length + 3, 6); // ## -> h5, ### -> h6, capped
+    const idAttr = idPrefix ? ` id="${idPrefix}${slugifyHeading(headingMatch[2])}"` : "";
+    return `<h${level} class="rich-heading"${idAttr}>${renderInline(headingMatch[2])}</h${level}>`;
+  }
+
+  const lines = block.split("\n");
+  const isBulletList = lines.every((l) => /^\s*[-*]\s+/.test(l));
+  const isNumberedList = lines.every((l) => /^\s*\d+\.\s+/.test(l));
+
+  if (isBulletList) {
+    return `<ul>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*[-*]\s+/, ""))}</li>`).join("")}</ul>`;
+  }
+  if (isNumberedList) {
+    return `<ol>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*\d+\.\s+/, ""))}</li>`).join("")}</ol>`;
+  }
+  return `<p>${renderInline(block).replace(/\n/g, "<br>")}</p>`;
+}
+
+// Scans raw chapter description text for ##/### headings WITHOUT doing a
+// full render — used to build the ChapterToc sidebar's link list. Code
+// fences are stripped first so a "#" inside a code comment is never
+// misread as a heading (mirrors renderMarkdown's own code-fence handling).
+export function extractHeadingSections(text, idPrefix) {
+  if (!text) return [];
+  const withoutCode = String(text).replace(/```[\s\S]*?```/g, "");
+  const sections = [];
+  for (const line of withoutCode.split("\n")) {
+    const match = line.match(HEADING_RE);
+    if (match) {
+      sections.push({
+        id: `${idPrefix}${slugifyHeading(match[2])}`,
+        label: match[2].replace(/[*`_]/g, "").trim(),
+      });
+    }
+  }
+  return sections;
+}
+
 /**
  * Rich block-level renderer: headings, GFM tables, callout boxes, code
  * fences, LaTeX, lists, and inline formatting. Used for long-form
  * generated content (chapter descriptions, worked solutions, full lecture
  * summaries) and chat replies.
  */
-export function renderMarkdown(text, { copyLabel = "Copy" } = {}) {
+export function renderMarkdown(text, { copyLabel = "Copy", idPrefix = "" } = {}) {
   if (!text) return "";
 
   // Code fences (including callout fences) are pulled out as placeholder
@@ -188,30 +260,7 @@ export function renderMarkdown(text, { copyLabel = "Copy" } = {}) {
   const tablePlaceholders = [];
   const withPlaceholders = extractTables(withMathPlaceholders, tablePlaceholders);
 
-  const blocks = withPlaceholders.split(/\n{2,}/).map((block) => {
-    const trimmedBlock = block.trim();
-    if (/^CODEBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-    if (/^MATHBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-    if (/^TABLEPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-
-    const headingMatch = trimmedBlock.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch && !trimmedBlock.includes("\n")) {
-      const level = Math.min(headingMatch[1].length + 3, 6); // ## -> h5, ### -> h6, capped
-      return `<h${level} class="rich-heading">${renderInline(headingMatch[2])}</h${level}>`;
-    }
-
-    const lines = block.split("\n");
-    const isBulletList = lines.every((l) => /^\s*[-*]\s+/.test(l));
-    const isNumberedList = lines.every((l) => /^\s*\d+\.\s+/.test(l));
-
-    if (isBulletList) {
-      return `<ul>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*[-*]\s+/, ""))}</li>`).join("")}</ul>`;
-    }
-    if (isNumberedList) {
-      return `<ol>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*\d+\.\s+/, ""))}</li>`).join("")}</ol>`;
-    }
-    return `<p>${renderInline(block).replace(/\n/g, "<br>")}</p>`;
-  });
+  const blocks = withPlaceholders.split(/\n{2,}/).map((block) => renderBlock(block, idPrefix));
 
   return blocks
     .join("")
