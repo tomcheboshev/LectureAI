@@ -116,6 +116,25 @@ function isSafeUrl(url) {
   return /^(https?:|mailto:|\/|#)/i.test(url.trim());
 }
 
+// StudyPackage content fields are Schema.Types.Mixed (server/CLAUDE.md) — soft
+// validation lets a shape mismatch through rather than failing a whole
+// chapter, so nothing guarantees a field that's SUPPOSED to be a string
+// actually is one by the time it reaches the renderer. A blind String(x)
+// on an object produces the literal text "[object Object]", which must
+// never reach a student. This is the last-mile defensive guard.
+function toRenderableString(value) {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    return value
+      .filter((v) => typeof v === "string" || typeof v === "number")
+      .join(", ");
+  }
+  console.warn("renderInline: received a non-renderable value where text was expected", value);
+  return "";
+}
+
 // Inline formatting shared by every renderer in this app: LaTeX first (via
 // renderLatexSegments, which does its own HTML-escaping of everything that
 // isn't math) so **bold** markers inside a $...$ span are never misread as
@@ -128,7 +147,7 @@ function isSafeUrl(url) {
 // substring, so a link pass run first would misfire on it and produce a
 // bare <a> where an <img> belongs.
 export function renderInline(text) {
-  return renderLatexSegments(String(text ?? ""))
+  return renderLatexSegments(toRenderableString(text))
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => (isSafeUrl(url) ? `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}" loading="lazy">` : full))
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, url) => (isSafeUrl(url) ? `<a href="${escapeAttr(url)}" rel="noopener noreferrer">${label}</a>` : full))
