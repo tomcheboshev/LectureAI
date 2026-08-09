@@ -770,7 +770,9 @@ Add this new block right after the `mark.hl` rules (end of Step 6's replacement)
   font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.05em;
   text-transform: uppercase; color: var(--color-neutral-400); margin-bottom: 0.4em;
 }
+.dark .chapter-toc-label { color: var(--color-neutral-500); }
 .chapter-toc-link { font-size: 0.82rem; color: var(--color-neutral-500); line-height: 1.5; padding: 0.15em 0; transition: color 0.15s ease; }
+.dark .chapter-toc-link { color: var(--color-neutral-400); }
 .chapter-toc-link:hover { color: var(--color-ink); }
 .dark .chapter-toc-link:hover { color: var(--color-ink-dark); }
 .chapter-toc-link-active { color: var(--color-primary); font-weight: 600; }
