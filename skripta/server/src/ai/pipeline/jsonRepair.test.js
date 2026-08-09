@@ -57,6 +57,35 @@ describe("fixInvalidJsonEscapes", () => {
     // \n not followed by a letter must stay untouched.
     expect(fixInvalidJsonEscapes('"line1\\n\\Sigma"')).toBe('"line1\\n\\\\Sigma"');
   });
+
+  // Regression coverage for a real production bug: a genuine \n paragraph
+  // break is routinely followed by the capital letter starting the next
+  // sentence, and a genuine \n before a code line is routinely followed by
+  // a lowercase identifier — both were misidentified as an under-escaped
+  // LaTeX macro by the old "any following letter" heuristic and doubled,
+  // which JSON.parse then decoded into the literal two-character text "\n"
+  // showing up verbatim in rendered output (reported by a real user:
+  // garbled prose, a paragraph swallowed into one giant uppercase heading,
+  // mangled C code, a broken Mermaid block).
+  it("leaves a genuine \\n untouched when followed by a capital letter starting a new sentence", () => {
+    expect(fixInvalidJsonEscapes('"A graph has vertices.\\nDirected edges connect them."')).toBe(
+      '"A graph has vertices.\\nDirected edges connect them."'
+    );
+  });
+
+  it("leaves a genuine \\n untouched when followed by a lowercase code identifier", () => {
+    expect(fixInvalidJsonEscapes('"void f(void *p) {\\npthread_mutex_lock(&m);\\n}"')).toBe(
+      '"void f(void *p) {\\npthread_mutex_lock(&m);\\n}"'
+    );
+  });
+
+  it("leaves a genuine \\n untouched before a markdown heading or mermaid keyword", () => {
+    expect(fixInvalidJsonEscapes('"```mermaid\\ngraph TD\\nA-->B\\n```"')).toBe('"```mermaid\\ngraph TD\\nA-->B\\n```"');
+  });
+
+  it("still doubles \\nabla/\\times/\\to even when adjacent to ordinary sentence text", () => {
+    expect(fixInvalidJsonEscapes('"Apply \\nabla to get the gradient."')).toBe('"Apply \\\\nabla to get the gradient."');
+  });
 });
 
 describe("extractJsonSubstring", () => {

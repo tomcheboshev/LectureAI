@@ -6,8 +6,22 @@
 import { buildExplainPrompt } from "../../prompt/index.js";
 import { callAi, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, assertNotTruncated } from "./callAi.js";
 import { logAiUsage } from "../usageLogger.js";
+import { extractLocalImageText, isLocalOcrSufficient } from "../../services/localOcr.js";
 
 export async function extractImageText(buffer, mimeType, ctx = {}) {
+  // AI_PIPELINE_AUDIT.md P1-2 — try local OCR first, zero AI cost. Only
+  // falls through to AI vision when local OCR didn't find enough legible
+  // text to be useful (e.g. a diagram/chart/photo rather than a mostly-text
+  // slide) — those genuinely need a vision model, tesseract has nothing to
+  // work with. A local hit skips the AI call (and its cost) entirely; it
+  // trades away the AI vision prompt's diagram/chart/table description for
+  // images where OCR text alone is already the substance of the slide.
+  const local = await extractLocalImageText(buffer);
+  if (isLocalOcrSufficient(local)) {
+    console.log(`[image_extract] local OCR sufficient (confidence=${local.confidence.toFixed(1)}, chars=${local.text.length}) — skipping AI vision call.`);
+    return local.text;
+  }
+
   try {
     const response = await callAi({
       messages: [

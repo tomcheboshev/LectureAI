@@ -1,5 +1,27 @@
-import { describe, it, expect } from "vitest";
-import { splitTextIntoChunks, addOverlapContext, assignImageToChunk } from "./chunking.js";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { splitTextIntoChunks, addOverlapContext, assignImageToChunk, groupSectionsIntoChunks } from "./chunking.js";
+
+describe("CHUNK_CONCURRENCY", () => {
+  const originalEnv = { ...process.env };
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.resetModules();
+  });
+
+  it("defaults to a conservative value (2) when AI_GENERATION_CONCURRENCY is unset", async () => {
+    delete process.env.AI_GENERATION_CONCURRENCY;
+    vi.resetModules();
+    const { CHUNK_CONCURRENCY } = await import("./chunking.js");
+    expect(CHUNK_CONCURRENCY).toBe(2);
+  });
+
+  it("respects AI_GENERATION_CONCURRENCY when set", async () => {
+    process.env.AI_GENERATION_CONCURRENCY = "5";
+    vi.resetModules();
+    const { CHUNK_CONCURRENCY } = await import("./chunking.js");
+    expect(CHUNK_CONCURRENCY).toBe(5);
+  });
+});
 
 describe("splitTextIntoChunks", () => {
   it("returns the whole text as one piece when under the limit", () => {
@@ -91,5 +113,61 @@ describe("assignImageToChunk", () => {
   it("handles more pieces than images without throwing or assigning out of range", () => {
     expect(assignImageToChunk(0, 2, 5)).toBe(0);
     expect(assignImageToChunk(1, 2, 5)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("groupSectionsIntoChunks", () => {
+  it("groups multiple small consecutive sections into one piece", () => {
+    const sections = [
+      { title: "Intro", text: "short intro text" },
+      { title: "Background", text: "short background text" },
+      { title: "Scope", text: "short scope text" },
+    ];
+    const pieces = groupSectionsIntoChunks(sections, 500);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].titles).toEqual(["Intro", "Background", "Scope"]);
+    expect(pieces[0].text).toContain("### Intro");
+    expect(pieces[0].text).toContain("### Background");
+    expect(pieces[0].text).toContain("### Scope");
+  });
+
+  it("never splits a single section's text across two pieces when it fits within the budget", () => {
+    const sections = [
+      { title: "A", text: "x".repeat(80) },
+      { title: "B", text: "y".repeat(80) },
+    ];
+    const pieces = groupSectionsIntoChunks(sections, 100); // each section alone fits, but not both together
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0].titles).toEqual(["A"]);
+    expect(pieces[1].titles).toEqual(["B"]);
+  });
+
+  it("preserves section order across piece boundaries", () => {
+    const sections = [
+      { title: "First", text: "a".repeat(60) },
+      { title: "Second", text: "b".repeat(60) },
+      { title: "Third", text: "c".repeat(60) },
+    ];
+    const pieces = groupSectionsIntoChunks(sections, 100);
+    expect(pieces.flatMap((p) => p.titles)).toEqual(["First", "Second", "Third"]);
+  });
+
+  it("hard-splits a single section that alone exceeds the budget, without losing any of its text", () => {
+    const bigText = "z".repeat(250);
+    const sections = [{ title: "Huge Section", text: bigText }];
+    const pieces = groupSectionsIntoChunks(sections, 100);
+    expect(pieces.length).toBeGreaterThan(1);
+    const recombined = pieces.map((p) => p.text.replace(/^### Huge Section\n/, "")).join("");
+    expect(recombined).toBe(bigText);
+  });
+
+  it("labels a titleless section with a fallback heading but keeps titles[] empty for it", () => {
+    const pieces = groupSectionsIntoChunks([{ title: null, text: "some content" }], 500);
+    expect(pieces[0].text).toContain("### Untitled section");
+    expect(pieces[0].titles).toEqual([]);
+  });
+
+  it("returns an empty array for an empty section list", () => {
+    expect(groupSectionsIntoChunks([], 500)).toEqual([]);
   });
 });

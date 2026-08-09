@@ -22,9 +22,28 @@ import { sleep } from "../utils/sleep.js";
 // https://openrouter.ai/docs/limits). The defaults below are a conservative
 // starting point for a free-tier key, not a guess at what this project's key
 // actually has.
-const RPM_LIMIT = Number(process.env.OPENROUTER_RPM_LIMIT) || 10;
-const TPM_LIMIT = Number(process.env.OPENROUTER_TPM_LIMIT) || 250000;
+const DEFAULT_RPM_LIMIT = 10;
+const DEFAULT_TPM_LIMIT = 250000;
+const RPM_LIMIT = Number(process.env.OPENROUTER_RPM_LIMIT) || DEFAULT_RPM_LIMIT;
+const TPM_LIMIT = Number(process.env.OPENROUTER_TPM_LIMIT) || DEFAULT_TPM_LIMIT;
 const WINDOW_MS = 60000;
+
+// PRODUCTION_AUDIT.md P1-4 — left at these free-tier-sized defaults, every
+// AI call queues far more aggressively than a real paid key's actual limits
+// would require, which reads as "generation is slow" with no indication why.
+// src/index.js's boot warnings check this once, at startup, so a
+// misconfigured (or simply never-configured) environment finds out
+// immediately rather than after users start complaining.
+//
+// Compares against the DEFAULT VALUE, not just "is the env var set" —
+// server/.env.example ships with OPENROUTER_RPM_LIMIT=10/OPENROUTER_TPM_LIMIT=250000
+// already filled in (the same numbers as the code default) specifically so
+// `.env.example` is directly copyable to a working `.env`. A presence-only
+// check would silently pass for the overwhelmingly common case of someone
+// copying that file verbatim and never revisiting these two numbers.
+export function usingDefaultRateLimits() {
+  return RPM_LIMIT === DEFAULT_RPM_LIMIT || TPM_LIMIT === DEFAULT_TPM_LIMIT;
+}
 
 const requestTimestamps = []; // ms epoch, one entry per admitted request
 const tokenUsage = []; // { at: ms epoch, tokens: estimated cost }

@@ -127,7 +127,7 @@ export function buildUserMessage({ video_title, subject, difficulty, transcript,
 const SUMMARY_CHUNK_SYSTEM_PROMPT = [
   AI_ROLE,
   SOURCE_INTEGRITY_RULE,
-  `You are given ONE source document (one file out of a larger multi-file upload, or one section of a larger document). Your ONLY job on this call is to produce exhaustive, textbook-quality "summary" chapters for THIS source — nothing else. A separate, later call handles quiz/flashcards/practice tasks/etc. for the whole course, so do not attempt those here.`,
+  `You are given ONE source document (one file out of a larger multi-file upload, or one section of a larger document). Your ONLY job on this call is to produce exhaustive, textbook-quality "summary" chapters for THIS source — nothing else. A separate, later call handles quiz/flashcards/practice tasks/etc. for the whole course, so do not attempt those here. If the source below contains \`### <title>\` markers, those are the ORIGINAL document's real section boundaries (detected automatically from its actual headings/slides, not invented) — preserve their titles and order; do not merge, reorder, or rename them into different topics.`,
   SUMMARY_RULES,
   `### RULES\n1. ${CHAPTER_LENGTH_RULE}\n2. ${FIDELITY_AUDIT_RULE}\n3. ${STYLE_VARIETY_RULE}`,
   PREMIUM_ENRICHMENT_RULE_COMPACT,

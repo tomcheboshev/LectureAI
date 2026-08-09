@@ -72,6 +72,7 @@ import { useI18n } from "../composables/useI18n.js";
 import { useToastStore } from "../stores/toast.js";
 import { highlightCode } from "../composables/useMarkdown.js";
 import { renderLatexText } from "../composables/useLatex.js";
+import { sanitizeHtml } from "../composables/useSafeHtml.js";
 import InfoCard from "./ui/InfoCard.vue";
 
 const props = defineProps({
@@ -106,7 +107,7 @@ const showLines = ref(false);
 const showAlt = ref(false);
 const showExpected = ref(false);
 
-const highlighted = computed(() => highlightCode(normalizeLang(props.example.language), props.example.code).html);
+const highlighted = computed(() => sanitizeHtml(highlightCode(normalizeLang(props.example.language), props.example.code).html));
 
 function toggleEdit() {
   editing.value = !editing.value;

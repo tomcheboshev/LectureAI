@@ -6,9 +6,10 @@ import { startRecoverySweep } from "./services/recoverySweep.js";
 import { purgeExpiredDeletions } from "./services/auth/deletion.js";
 import { purgeDeletedPackages } from "./services/packageDeletion.js";
 import { getProvider, getProviderName } from "./ai/provider/index.js";
+import { usingDefaultRateLimits } from "./ai/rateLimiter.js";
 import { logger } from "./utils/logger.js";
 
-// Without these, Node's default behavior for an unhandled promise rejection
+// Without this, Node's default behavior for an unhandled promise rejection
 // anywhere in the process — a missed .catch() in a fire-and-forget call, an
 // error thrown inside a library's internal async code, ... — is to crash
 // the ENTIRE process immediately. That doesn't just fail the one request
@@ -21,11 +22,12 @@ import { logger } from "./utils/logger.js";
 // someone happens to be watching the terminal output. Log loudly and keep
 // serving instead — an unhandled rejection is a bug to fix, not a reason to
 // take down every other user's work.
+//
+// uncaughtException is deliberately handled differently — see the
+// process.on("uncaughtException", ...) registration below, next to
+// gracefulShutdown, for why this one exits instead of continuing.
 process.on("unhandledRejection", (reason) => {
   logger.error({ err: reason }, "UNHANDLED REJECTION (process kept alive)");
-});
-process.on("uncaughtException", (err) => {
-  logger.error({ err }, "UNCAUGHT EXCEPTION (process kept alive)");
 });
 
 const PORT = process.env.PORT || 3000;
@@ -64,12 +66,59 @@ async function gracefulShutdown(signal) {
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
+// PRODUCTION_AUDIT.md BUG-05/P1-3: this used to log-and-continue, same as
+// unhandledRejection above — but Node's own guidance is explicit that after
+// an uncaughtException the process may be holding corrupted/undefined state
+// (a half-released lock, a leaked handle, a module-level variable left
+// mid-mutation), and continuing to serve requests risks turning one crash
+// into silent, hard-to-trace data corruption rather than a clean, visible
+// failure. This is ONLY safe to do — instead of the same "keep serving"
+// tradeoff unhandledRejection makes — because DEPLOYMENT.md now documents a
+// hard requirement: exactly one instance, run behind a supervisor that
+// auto-restarts on exit (Docker/Compose `restart:`, a PaaS's own restart
+// policy, systemd, etc.). Reuses the exact same gracefulShutdown() SIGTERM/
+// SIGINT already use — still drains in-flight HTTP requests and closes the
+// Mongo connection cleanly (bounded by the existing 15s force-exit), rather
+// than a raw process.exit() that would abandon them mid-request.
+process.on("uncaughtException", (err) => {
+  logger.error({ err }, "UNCAUGHT EXCEPTION — process state may be corrupted; shutting down for a clean restart (see DEPLOYMENT.md's single-instance + supervisor requirement)");
+  gracefulShutdown("uncaughtException");
+});
+
 async function start() {
   // Provider-aware: checks whichever provider AI_PROVIDER actually selects
   // (gemini by default), not a hardcoded OpenRouter check — otherwise a
   // correctly-configured Gemini-only deployment would get a false warning.
   if (!getProvider().isConfigured()) {
     logger.warn(`WARNING: no API key configured for the active AI provider "${getProviderName()}" — generation and chat will fail.`);
+  }
+  // AI_PIPELINE_AUDIT.md P1-5 — a real provider key in a non-production
+  // environment means every local run, and every accidental `npm test`
+  // against a misconfigured env, is one config mistake away from spending
+  // real quota. This is a warning, not a hard-fail: unlike DEBUG_AUTH_LINKS/
+  // ALLOW_INSECURE_COOKIES above, a real dev/staging deployment legitimately
+  // needs a real provider key to actually generate anything, so this can't
+  // be a blanket production-only rule — it's surfaced once, loudly, and left
+  // to a human to judge. AI_PROVIDER=mock (server/src/ai/provider/mock.js)
+  // is the deterministic, zero-cost, zero-network option for that case. The
+  // real Vitest suite is unaffected either way — every test mocks the AI
+  // boundary itself (callAi.js/provider/*), never reads AI_PROVIDER from a
+  // real .env, so this warning is about interactive `npm run dev` sessions,
+  // not `npm test`.
+  if (process.env.NODE_ENV !== "production" && getProviderName() !== "mock" && getProvider().isConfigured()) {
+    logger.warn(
+      `NOTE: AI_PROVIDER="${getProviderName()}" is configured with a real API key while NODE_ENV is not "production" — every generation run in this session will spend real quota. Set AI_PROVIDER=mock for a deterministic, zero-cost provider (see .env.example) if you're just testing the pipeline rather than checking real model output.`
+    );
+  }
+  // PRODUCTION_AUDIT.md P1-4 — the rate limiter's built-in defaults (10 rpm
+  // / 250k tpm) are sized for a free-tier key, not tuned to any specific
+  // configured provider plan. Left unset, throughput is silently throttled
+  // to a crawl under real concurrency with no error, just slow generation
+  // that looks like a different bug — surface this once, loudly, at boot.
+  if (usingDefaultRateLimits()) {
+    logger.warn(
+      "WARNING: OPENROUTER_RPM_LIMIT/OPENROUTER_TPM_LIMIT are not both set — using conservative free-tier defaults (10 rpm / 250k tpm). Set these to the configured provider key's real plan limits (see https://openrouter.ai/docs/limits) or generation will queue/throttle far more than necessary."
+    );
   }
   if (!process.env.STRIPE_SECRET_KEY) {
     logger.warn("WARNING: STRIPE_SECRET_KEY is not set — checkout and billing portal will fail.");

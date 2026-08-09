@@ -1,125 +1,92 @@
-# Deployment Guide
+# Deployment
 
-Honest baseline: this repo has no CI/CD pipeline, no infrastructure-as-code, and no chosen hosting provider
-(see the root [`CLAUDE.md`](CLAUDE.md)'s maturity note). What exists is a working Docker build for both
-apps and a `docker-compose.yml` for **local dev/staging parity** — this guide documents that path and is
-explicit about what it does *not* give you for a real production deployment.
+This document states the current deployment constraints for LectureAI/Skripta, per
+`PRODUCTION_AUDIT.md` (P0-3). Read this before deploying — it is a **hard requirement**, not a
+recommendation.
 
-## 1. Prerequisites
+## Hard constraint: exactly one `server/` instance
 
-- Docker + Docker Compose (for the path documented here), or Node 20+ and a reachable MongoDB instance if
-  running the two processes directly.
-- Real values for every environment variable in [`server/.env.example`](server/.env.example) — copy it to
-  `server/.env` and fill it in. At minimum, `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` are required for the
-  server to boot at all (`openssl rand -hex 48` for each, and they must be different from each other).
-- A provisioned Stripe account (products/prices via `server/scripts/stripe-setup.mjs`) if billing is enabled.
-- A MongoDB instance you control the backup/restore story for — see
-  [`docs/database-backup-strategy.md`](docs/database-backup-strategy.md) before going live with real user
-  data; `docker-compose.yml`'s `mongo` service has no replica set and no backup automation, it's a local
-  dev convenience only.
+**Do not run more than one instance of the `server/` process at a time.** No load balancer fanning
+out to multiple API replicas, no autoscaling group, no Kubernetes `replicas: 2+` for this
+Deployment. This is not a performance tuning choice — running 2+ instances **will** cause data
+corruption and double AI billing, because several pieces of the backend keep their state in a
+single process's memory, with no coordination across processes:
 
-## 2. Local dev / staging with Docker Compose
+| Component | File | What breaks with 2+ instances |
+|---|---|---|
+| Background job queue | `server/src/services/jobQueue.js` | Each instance has its own queue. A job enqueued on instance A is invisible to instance B; a restart of A silently drops whatever was queued there. |
+| AI provider rate limiter | `server/src/ai/rateLimiter.js` | Each instance independently tracks its own RPM/TPM window. Two instances can each admit requests "within budget" while jointly exceeding the provider key's real limit — the actual failure mode this limiter exists to prevent. |
+| Per-user mutex (package-count / AI-quota races) | `server/src/utils/mutex.js` | Only serializes within one process. Two instances can both pass a "count then create" or "count then increment" check for the same user at the same moment — see `assertPackageLimit`/`services/aiQuota.js`. |
+| Boot-time job reconciliation | `server/src/services/reconcileJobs.js` | Runs on every instance's boot. On instance B's boot, it would "reconcile" (reset/re-enqueue) jobs that are actually still legitimately in flight on instance A. |
+| Background recovery sweep | `server/src/services/recoverySweep.js` | Every instance runs its own 10-minute sweep independently, each capable of claiming and re-generating the same package — duplicate, double-billed AI work. |
+| Hourly maintenance (`purgeExpiredDeletions`, `purgeDeletedPackages`) | `server/src/index.js` | Runs redundantly per instance — harmless on its own (idempotent deletes) but wasted work, and a sign the same "one process, `setInterval`" pattern is used elsewhere without instance coordination. |
+| Avatar storage | `server/src/services/auth/avatars.js`, `server/uploads/` | Local disk. A second instance (or an instance on a different host/container) has no access to avatars uploaded through the first. |
 
-```
-cp server/.env.example server/.env   # then fill in real values
-docker compose up --build
-```
+These are documented as the intended near-term fixes in `docs/adr/0001-durable-job-queue.md`
+(durable queue — BullMQ + Redis) and `docs/adr/0002-avatar-object-storage.md` (S3-compatible object
+storage). Both are **proposed, not implemented** — do not assume either exists. Until that work
+lands (see `PRODUCTION_AUDIT.md` §8, P2-1..P2-3), single-instance is the only supported topology.
 
-This starts three containers: `mongo` (single-node, no replica set), `server` (Express API on :3000), and
-`client` (nginx serving the prerendered/SSR-built client on :8080, reverse-proxying `/api/*` to the server
-container — see `client/nginx.conf`). The app is reachable at `http://localhost:8080`.
+`client/` (the static SPA, served by nginx per `client/Dockerfile`) has none of these constraints
+and can be scaled/CDN'd freely — this restriction is `server/` only.
 
-`docker-compose.yml` itself carries a comment to this effect, repeated here because it matters: **this
-topology is not a production deployment manifest on its own.** No TLS termination, no Mongo replica set, no
-secrets manager, no autoscaling, no multi-instance support (see the two gaps in section 4). Treat it as the
-starting point for a real deployment, not the deployment itself.
+## What "single instance, safely" means in practice
 
-## 3. What "production" actually requires beyond `docker compose up`
+One `server/` process, kept alive by a supervisor that (a) restarts it on crash/exit and (b) uses
+the app's own health endpoint to know when to do so:
 
-- **TLS**: terminate HTTPS somewhere in front of the `client` container (a real reverse proxy/load balancer,
-  or a managed platform's built-in TLS) — nothing in this repo does this today.
-- **Secrets**: `server/.env`'s values need to come from your platform's real secret storage, not a file
-  sitting in a container image or a plain env-file mounted at runtime long-term. See the (currently
-  unaddressed) "Move secrets to a real secrets manager" task in `production_tasks.md`'s DevOps category.
-- **`NODE_ENV=production`** must be set explicitly — several security-relevant defaults (cookie `Secure`
-  flag, debug-link suppression) key off this, and the server now hard-fails at boot if `NODE_ENV=production`
-  while `DEBUG_AUTH_LINKS=true` or `ALLOW_INSECURE_COOKIES=true` is also set, specifically to prevent this
-  misconfiguration from reaching production silently.
-- **`CLIENT_ORIGIN`** must be set to the real frontend origin (locks down CORS) — the server also hard-fails
-  at boot if this is missing while `NODE_ENV=production`.
-- **A real MongoDB deployment** (replica set at minimum, ideally a managed service like Atlas) — the
-  `docker-compose.yml` `mongo` service is single-node.
-- **`STRIPE_WEBHOOK_SECRET`** from the real webhook endpoint registered against your production URL (not
-  the Stripe CLI's local-forwarding secret) — without it, billing state never syncs from Stripe to the app.
+- **Health endpoint**: `GET /api/health` — checks real MongoDB connectivity (not just "the process
+  is running"), returns `200 {ok:true, db:"connected"}` or `503 {ok:false, db:"disconnected"}`.
+  Point your platform's health check / uptime monitor at this.
+- **`docker-compose.yml`** now wires a Docker `healthcheck` on the `server` service against this
+  endpoint, alongside its existing `restart: unless-stopped`. Two caveats worth knowing:
+  - `docker-compose.yml` is explicitly documented (in its own header comment) as **local/staging
+    parity, not a production manifest** — no Mongo replica set, no TLS termination, no secrets
+    manager. Don't run it as-is in production; use it as a reference for the required
+    environment/health-check shape.
+  - Plain `docker compose up` (not Swarm/Kubernetes) restarts a container on **exit**, but does
+    **not** automatically restart a container that's merely reported `unhealthy` while still
+    running. A real orchestrator (Swarm `deploy.restart_policy`, Kubernetes liveness probes, ECS,
+    a PaaS's own health-check-driven restart) is what turns "unhealthy" into an actual restart —
+    plan the real deployment target around one of those, not bare `docker compose up` on a VM.
+- **Graceful shutdown** already exists (`server/src/index.js`): `SIGTERM`/`SIGINT` drain in-flight
+  HTTP requests and close the Mongo connection before exit (15s force-exit ceiling). Whatever
+  supervisor restarts the process should send `SIGTERM` for a normal stop/redeploy, not `SIGKILL`.
+- **`uncaughtException`** now triggers the same graceful-shutdown-then-exit path (see
+  `PRODUCTION_AUDIT.md` BUG-05/P1-3) rather than logging and continuing — this is *only* safe
+  because the supervisor above is expected to bring the process straight back up. Deploying without
+  a real auto-restart supervisor means an uncaught exception now takes the app down until someone
+  notices, instead of the previous (riskier, but self-healing) "log and keep serving" behavior.
 
-## 4. Two scaling gaps you will hit before anyone else does
+## Environment variables
 
-Both are documented ADRs, not surprises:
+See `server/.env.example` and `client/.env.example` for the full list. Variables the server hard-
+fails to boot without: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`. Variables required specifically
+under `NODE_ENV=production` (boot throws if missing/misconfigured): `CLIENT_ORIGIN`; the server also
+refuses to boot in production if `DEBUG_AUTH_LINKS=true` or `ALLOW_INSECURE_COOKIES=true` are set.
+Everything else degrades a specific feature (AI generation, Stripe, OAuth, email) with a boot-time
+warning rather than failing to start — see the warnings logged at the top of `server/src/index.js`'s
+`start()` for the current list.
 
-- **[`docs/adr/0001-durable-job-queue.md`](docs/adr/0001-durable-job-queue.md)** — background generation runs
-  on an in-process priority queue with no cross-restart durability and no support for more than one server
-  instance. **Do not run more than one `server` replica** until this is addressed (BullMQ + Redis is the
-  proposed fix) — a second instance would silently duplicate/lose in-flight generation jobs.
-- **[`docs/adr/0002-avatar-object-storage.md`](docs/adr/0002-avatar-object-storage.md)** — user avatars are
-  the one thing persisted to local disk (`server/uploads/avatars/`). `docker-compose.yml` uses a named
-  volume so avatars survive a container *recreation*, but this still does not survive or share across
-  multiple instances. Move to S3-compatible object storage (proposed in the ADR) before scaling beyond one
-  instance.
+`OPENROUTER_RPM_LIMIT` / `OPENROUTER_TPM_LIMIT` (and the Gemini equivalents, if applicable — see
+`ai/rateLimiter.js`) default to a conservative free-tier-sized limit (10 rpm / 250k tpm) if unset.
+**Set these to the real configured provider key's actual plan limits before launch** — left at the
+defaults, the app logs a boot warning and generation will queue/throttle far more than the key
+can actually support.
 
-## 5. Health checks and graceful shutdown (already implemented — wire your orchestrator to them)
+## Before scaling beyond one instance
 
-- `GET /api/health` returns `200 {ok:true, db:"connected"}` when Mongo is actually reachable
-  (`mongoose.connection.readyState === 1`), `503` otherwise — point your load balancer's/orchestrator's
-  liveness or readiness probe at this, not an unconditional "server process is running" check.
-- The server handles `SIGTERM`/`SIGINT`: stops accepting new connections, lets in-flight requests finish,
-  closes the Mongo connection, then exits (with a 15s force-exit timer as a backstop). Give your
-  orchestrator's shutdown grace period at least that long before it sends `SIGKILL`.
-- Both Dockerfiles declare a `HEALTHCHECK` directive pointing at the above.
+Do not attempt to run multiple `server/` instances until, at minimum:
+1. `services/jobQueue.js` is replaced with a durable, distributed queue (ADR-0001 — BullMQ + Redis
+   is the proposed direction).
+2. `ai/rateLimiter.js` is backed by shared state (e.g. a Redis token bucket) instead of in-process
+   counters.
+3. `utils/mutex.js`-guarded invariants (package-count, AI-action-quota) move to an atomic
+   database-level check (e.g. a conditional update / unique constraint) instead of an in-process
+   lock.
+4. Avatar storage moves off local disk to S3-compatible object storage (ADR-0002).
+5. The recovery sweep and hourly purges are claimed by a single leader (or run as one external
+   cron job) instead of every instance running its own timer.
 
-## 6. One-time setup scripts (`server/scripts/`)
-
-Run these manually against a target environment — none of them run automatically:
-
-- **`stripe-setup.mjs`** — provisions the Stripe Product/Prices/Billing-Portal configuration. Run once per
-  Stripe environment (test and live are separate runs against separate API keys); paste the resulting price
-  IDs into that environment's `server/.env`.
-- **`grant-admin.mjs`** — the only way to create an admin user; there is no self-serve admin-promotion
-  endpoint by design. Run it against the target database after the first real account exists.
-
-## 6b. Database migrations (`server/migrations/`)
-
-Schema changes are tracked via `migrate-mongo` rather than one-off scripts. Against a fresh database there's
-nothing pending to run, but any environment being brought up from an existing dataset should run
-`npm run migrate:up` (from `server/`) as part of its deploy step, and `npm run migrate:status` is a safe way
-to check what's pending before promoting an environment. See `server/CLAUDE.md`'s "Database Migrations"
-section for how to add a new one going forward.
-
-## 7. Deploying an update
-
-There is no automated deployment pipeline in this repo. The manual sequence:
-
-1. `docker compose build` (or your platform's equivalent image build step) against the new commit.
-2. Confirm `server/.env` still has every required variable for the new commit (diff against
-   `server/.env.example` if a new one was added).
-3. Roll the `server` container first, then `client` — watch `GET /api/health` return `200` before
-   considering the server side complete. The graceful-shutdown handling above means a rolling restart
-   should not drop in-flight requests, but confirm this against your specific orchestrator.
-4. Because there's no durable job queue yet (section 4), any generation job in flight on the outgoing
-   `server` instance at restart time gets marked `failed` by `reconcileStrandedJobs()` on the next boot,
-   not silently lost — but the user does see a failed generation and needs to retry. Time deploys around
-   low-traffic windows until the durable-queue migration lands.
-
-## 8. Rollback
-
-No automated rollback exists. The manual procedure: redeploy the previous image tag (or `git checkout` the
-previous commit and rebuild), then restart the `server`/`client` containers the same way as a forward
-deploy. Because there's no formal migration framework (section 6), a rollback that crosses a schema change
-needs the reverse migration written and run by hand — plan for this explicitly on any deploy that changes a
-Mongoose schema in a backward-incompatible way.
-
-## 9. Pre-launch checklist
-
-`production_tasks.md`'s "Launch Checklist" section is the authoritative, actively-maintained list of what
-still needs a human's action before this app can honestly be called production-ready (credential rotation,
-live Stripe keys, DNS/email records, legal copy, and more) — check it, not this document, for the current
-state of that list.
+This is scoped as future work (`PRODUCTION_AUDIT.md` §8, §14 P2-1..P2-3) — genuinely non-trivial,
+and not required for a correct, safe single-instance launch.

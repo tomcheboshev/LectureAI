@@ -63,6 +63,29 @@ export function getProvider() {
   return provider;
 }
 
+// Cross-provider fallback (as opposed to each provider's own same-provider
+// primary/fallback MODEL pair, see openrouter.js/gemini.js) — used by
+// callAi.js only as the last resort, after the active provider's own model
+// fallback has ALSO come back quota-exhausted. A quota/credit limit is
+// usually specific to one provider account; a genuinely different provider
+// (different API key, different billing) is the one case a same-provider
+// model swap can't help with at all. AI_SECONDARY_PROVIDER can pin a
+// specific choice; left unset, this auto-picks whichever other real
+// provider (never "mock" — that's a deterministic test fixture, never a
+// real fallback target) actually has a configured key, so a deployment with
+// only one provider's key set simply has no fallback tier here (returns
+// null) rather than erroring.
+export function getFallbackProvider() {
+  const override = process.env.AI_SECONDARY_PROVIDER;
+  const candidateNames = override ? [override] : Object.keys(PROVIDERS).filter((name) => name !== "mock");
+  for (const name of candidateNames) {
+    if (name === "mock" || name === PROVIDER_NAME) continue;
+    const provider = PROVIDERS[name];
+    if (provider && provider.isConfigured()) return { name, ...provider };
+  }
+  return null;
+}
+
 // The name of the currently-active provider, for surfacing "which model is
 // this app actually using right now" in the admin panel (System Health) —
 // see routes/admin/system.js. Exported separately from getProvider() so a

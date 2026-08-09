@@ -50,3 +50,17 @@ export function logError(err, context) {
     logger.error({ err: logErr }, "logError: failed to persist ErrorLog");
   });
 }
+
+// Sibling to logError for non-fatal issues worth surfacing to the admin
+// panel's error log without implying an actual failure — e.g.
+// packageValidator.js's soft-repair warnings (a dropped malformed formula,
+// a defaulted study_notes section). Previously these only ever reached
+// console.warn, so a systematic issue (e.g. a model regression that starts
+// under-escaping LaTeX across many generations) was invisible outside of
+// grepping raw stdout — see STUDY_NOTES_SPEC.md §21 item 4.
+export function logWarning(message, context) {
+  logger.warn({ ...context }, message);
+  ErrorLog.create({ level: "warn", message, context: context || null }).catch((logErr) => {
+    logger.error({ err: logErr }, "logWarning: failed to persist ErrorLog");
+  });
+}

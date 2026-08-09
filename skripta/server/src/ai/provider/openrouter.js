@@ -13,7 +13,9 @@
 
 import { sleep } from "../../utils/sleep.js";
 import { logger } from "../../utils/logger.js";
-import { RETRY_DELAYS_MS, delayForAttempt } from "../retryPolicy.js";
+import { delayForAttempt, PROVIDER_HTTP_RETRIES } from "../retryPolicy.js";
+import { isModelIncompatible } from "../errorClassification.js";
+import { acquireRateLimitSlot } from "../rateLimiter.js";
 
 const BASE_URL = process.env.OPENROUTER_BASE_URL;
 const API_KEY = process.env.OPENROUTER_API_KEY;
@@ -27,15 +29,71 @@ const API_KEY = process.env.OPENROUTER_API_KEY;
 // id has consistent latency and capability. Both the primary and fallback
 // are configurable via .env — these code-level values are only the
 // out-of-the-box default, not something callers should rely on staying the
-// same. Verified live against GET /api/v1/models (not guessed): both
-// support "response_format" (every generation call requests JSON mode) and
-// image input (embedded diagrams are sent as inline images) — a model
-// missing either would silently degrade output quality or reject requests
-// outright once `provider.require_parameters` is set below. Free-tier
-// model availability rotates on OpenRouter's end; re-check
-// https://openrouter.ai/models before assuming these stay valid forever.
-const MODEL = process.env.OPENROUTER_MODEL || "gemini-1.5-flash";
-const FALLBACK_MODEL = process.env.OPENROUTER_FALLBACK_MODEL || "gemini-1.5-flash-lite";
+// same.
+//
+// IMPORTANT: an OpenRouter model id MUST be provider-prefixed
+// ("google/gemini-3.5-flash", not "gemini-3.5-flash") — a previous version
+// of this file hardcoded bare, unprefixed, since-deprecated ids
+// ("gemini-1.5-flash"/"gemini-1.5-flash-lite"). Those silently kicked in
+// whenever OPENROUTER_MODEL/OPENROUTER_FALLBACK_MODEL was unset or blank in
+// .env, and OpenRouter rejected every single request with a live-confirmed
+// 400 `{"error":{"message":"gemini-1.5-flash is not a valid model ID"}}` —
+// which this file's own FRIENDLY_MESSAGES[400] then reported as "The
+// request sent to the AI model was malformed," identically on every chunk
+// (not a rate-limit symptom at all). Re-verified live against
+// GET /api/v1/models (not guessed) as of this fix: both ids below exist,
+// are free, and support "response_format" (every generation call requests
+// JSON mode) and image input (embedded diagrams are sent as inline images)
+// — a model missing either would silently degrade output quality or reject
+// requests outright once `provider.require_parameters` is set below.
+// Free-tier model availability rotates on OpenRouter's end; re-check
+// https://openrouter.ai/models before assuming these stay valid forever —
+// and note that chatComplete() below now also falls back to
+// FALLBACK_MODEL automatically if the primary one ever becomes invalid
+// again (see isModelIncompatible), not just on a timeout, specifically so
+// this exact failure mode degrades gracefully instead of hard-failing.
+//
+// PRODUCTION_AUDIT.md BUG-03: this used to read `process.env.GEMINI_MODEL ||
+// process.env.OPENROUTER_MODEL` — with the default AI_PROVIDER=gemini
+// configuration, GEMINI_MODEL is set (e.g. "gemini-2.5-flash", a bare,
+// non-provider-prefixed id) and that `||` made it win, SILENTLY SHADOWING a
+// correctly-configured, provider-prefixed OPENROUTER_MODEL
+// (.env.example documents "google/gemma-4-26b-a4b-it:free"). That's
+// precisely the "bare, unprefixed model id" failure mode the paragraph
+// above already warns about — just reintroduced through a different path.
+// This provider must only ever read its OWN env vars: OpenRouter is the
+// cross-provider fallback tier (ai/provider/index.js's getFallbackProvider,
+// used by callAi.js only after Gemini's own quota is exhausted), so this is
+// exactly the moment resilience matters most and was silently broken.
+const MODEL = process.env.OPENROUTER_MODEL;
+const FALLBACK_MODEL = process.env.OPENROUTER_FALLBACK_MODEL;
+
+// Same class of bug, one layer earlier: fail loudly at boot (once, cheap)
+// rather than silently 400ing on the first real fallback attempt — which,
+// by definition, only happens during an actual provider outage/quota
+// exhaustion, the worst possible moment to discover a config mistake.
+// Gated on API_KEY being set: this file is always imported (provider/index.js
+// unconditionally imports every provider so getFallbackProvider() can probe
+// each one), regardless of which provider is actually active — validating
+// unconditionally would hard-crash boot over a stray/leftover
+// OPENROUTER_MODEL value in an environment that never intends to use
+// OpenRouter at all (OPENROUTER_API_KEY unset -> isConfigured() is false ->
+// this provider can never actually be invoked, by getProvider() or
+// getFallbackProvider() either one). Also skips the empty string (unset) and
+// the known OpenRouter auto-router alias, which is deliberately NOT
+// provider-prefixed.
+function validateModelId(id, envVarName) {
+  if (!id || id === "openrouter/auto") return;
+  if (!id.includes("/")) {
+    throw new Error(
+      `${envVarName}="${id}" is not a valid OpenRouter model id — it must be provider-prefixed (e.g. "google/gemini-2.5-flash", not "gemini-2.5-flash"). See server/.env.example.`
+    );
+  }
+}
+if (API_KEY) {
+  validateModelId(MODEL, "OPENROUTER_MODEL");
+  validateModelId(FALLBACK_MODEL, "OPENROUTER_FALLBACK_MODEL");
+}
 
 // Sent per OpenRouter's own documented convention — used for their public
 // rankings/analytics, not required for the API to function. Harmless if
@@ -101,20 +159,37 @@ const FRIENDLY_MESSAGES = {
 // Generic "call this, retry transient failures, give up on permanent ones"
 // wrapper — not specific to OpenRouter's request shape, just its error
 // classification. `retries` is additional attempts beyond the first; the
-// default (RETRY_DELAYS_MS.length = 3, so 4 total attempts) backs off on
-// the shared 2s/5s/10s schedule from retryPolicy.js — long enough to ride
-// out a genuinely transient blip (a per-minute rate-limit window rolling
-// over, a brief upstream 503) without hammering the provider, and a section
-// that still fails after all 4 attempts is handed to the checkpoint layer
-// as pending for later automatic recovery rather than failing outright.
-// A timeout (no HTTP status at all — the request never got a response) is
-// NEVER retried here: retrying the exact same model that just took longer
-// than `timeoutMs` to answer is unlikely to be fast the second time either.
-// That case is handled one level up, by chatComplete falling back to a
-// DIFFERENT model instead of repeating this one.
-export async function withRetry(fn, { retries = RETRY_DELAYS_MS.length, label = "AI request" } = {}) {
+// default (PROVIDER_HTTP_RETRIES, retryPolicy.js — see AI_PIPELINE_AUDIT.md
+// P0-3) backs off on the shared 2s/5s/10s schedule from retryPolicy.js —
+// long enough to ride out a genuinely transient blip (a per-minute
+// rate-limit window rolling over, a brief upstream 503) without hammering
+// the provider, and a section that still fails after its attempts is
+// handed to the checkpoint layer as pending for later automatic recovery
+// rather than failing outright. A timeout (no HTTP status at all — the
+// request never got a response) is NEVER retried here: retrying the exact
+// same model that just took longer than `timeoutMs` to answer is unlikely
+// to be fast the second time either. That case is handled one level up, by
+// chatComplete falling back to a DIFFERENT model instead of repeating this
+// one.
+//
+// AI_PIPELINE_AUDIT.md P0-1 ("the rate limiter must account for REAL
+// outbound AI HTTP attempts"): `acquireRateLimitSlot` used to be called
+// exactly ONCE per logical call, in callAi.js, before `provider.chatComplete()`
+// — every retry attempt inside this loop (and every same-provider model
+// fallback attempt, itself a fresh call into this same function) fired a
+// real HTTP request WITHOUT ever re-acquiring a slot, so the limiter's
+// belief about real request volume could undercount actual usage by up to
+// ~8x. Acquiring a slot HERE, immediately before every single `fn(attempt)`
+// call, means every real HTTP attempt — first try, every retry, every
+// model-fallback attempt (each is its own withRetry() call) — consumes
+// exactly one unit of budget, no exceptions, no hidden attempts underneath.
+// `estimatedTokens` is the same per-request estimate callAi.js already
+// computed for its (now-removed) single call site — threaded through here
+// via callOpts so it doesn't need recomputing per attempt.
+export async function withRetry(fn, { retries = PROVIDER_HTTP_RETRIES, label = "AI request", estimatedTokens = 0 } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    await acquireRateLimitSlot(estimatedTokens, label);
     try {
       return await fn(attempt);
     } catch (err) {
@@ -224,6 +299,13 @@ async function throwForResponse(res) {
   e.rawMessage = message;
   if (friendly) e.userFacing = true;
   if (!RETRYABLE_STATUSES.has(status)) e.permanent = true;
+  // Tags errors where the MODEL CHOICE itself is the problem (invalid/
+  // deprecated id, no permission, no route supports a requested parameter)
+  // as opposed to a structurally malformed payload that would fail
+  // identically on any model — chatComplete() below uses this to decide
+  // whether trying FALLBACK_MODEL is actually worth doing. See
+  // errorClassification.js for the evidence behind each pattern.
+  if (isModelIncompatible(status, message)) e.modelIncompatible = true;
   const retryAfterHeader = res.headers.get("retry-after");
   const retryAfterSecs = parseFloat(retryAfterHeader || "");
   if (Number.isFinite(retryAfterSecs)) e.retryAfterMs = retryAfterSecs * 1000;
@@ -283,13 +365,23 @@ async function fetchJson(url, body, timeoutMs) {
 // CORE: non-streaming chat completion.
 // ----------------------------------------------------------------------------
 
-async function attemptModel(model, { system, messages, maxTokens, timeoutMs, responseFormat, label }) {
+async function attemptModel(model, { system, messages, maxTokens, timeoutMs, responseFormat, label, estimatedTokens }) {
   const body = buildRequestBody({ model, system, messages, maxTokens, responseFormat, stream: false });
   const payloadChars = JSON.stringify(body).length;
   logger.info(`[openrouter] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
 
   const startedAt = Date.now();
-  const data = await withRetry(() => fetchJson(`${BASE_URL}/chat/completions`, body, timeoutMs), { label });
+  let data;
+  try {
+    data = await withRetry(() => fetchJson(`${BASE_URL}/chat/completions`, body, timeoutMs), { label, estimatedTokens });
+  } catch (err) {
+    // Tagged unconditionally (even if already set) so a caller — the
+    // fallback-attempt catch in chatComplete, or chunkedGeneration.js's
+    // diagnostics — always knows exactly which model actually produced this
+    // failure, not just which one was configured as primary.
+    err.model = model;
+    throw err;
+  }
   const durationMs = Date.now() - startedAt;
 
   const choice = data.choices?.[0];
@@ -325,9 +417,10 @@ async function attemptModel(model, { system, messages, maxTokens, timeoutMs, res
  * @param {number} [opts.timeoutMs]
  * @param {"json"} [opts.responseFormat] - request JSON-mode output.
  * @param {string} [opts.label] - for logging.
+ * @param {number} [opts.estimatedTokens] - pre-computed per-request token estimate (callAi.js), forwarded to every real HTTP attempt for rate-limit budgeting.
  * @returns {Promise<{text: string, finishReason: string, usage: {promptTokens:number, completionTokens:number, totalTokens:number}, model: string, provider: string, durationMs: number}>}
  */
-export async function chatComplete({ system, messages, maxTokens, timeoutMs = 120000, responseFormat, label = "AI request" } = {}) {
+export async function chatComplete({ system, messages, maxTokens, timeoutMs = 120000, responseFormat, label = "AI request", estimatedTokens = 0 } = {}) {
   if (!API_KEY) {
     const e = new Error("The AI service's API key is invalid or missing. Check the server's OPENROUTER_API_KEY configuration.");
     e.userFacing = true;
@@ -335,18 +428,49 @@ export async function chatComplete({ system, messages, maxTokens, timeoutMs = 12
     throw e;
   }
 
-  const callOpts = { system, messages, maxTokens, timeoutMs, responseFormat, label };
+  const callOpts = { system, messages, maxTokens, timeoutMs, responseFormat, label, estimatedTokens };
   try {
     return await attemptModel(MODEL, callOpts);
   } catch (err) {
-    // Automatic model fallback: ONLY on a timeout, and only once, against a
-    // different configured model — a 4xx/permanent error would fail
-    // identically on any model (retrying with a different one wouldn't
-    // help), and a transient 5xx/429 already got its own retry against the
-    // same model inside attemptModel/withRetry above.
-    if (err.timedOut && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
-      logger.warn(`[openrouter] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
-      return attemptModel(FALLBACK_MODEL, callOpts);
+    // Automatic model fallback, tried once against a different configured
+    // model — ONLY for a timeout or modelIncompatible (see
+    // errorClassification.js: the PRIMARY model's id/route is the actual
+    // problem — invalid/deprecated id, no permission, no route supports a
+    // requested parameter — a different model plausibly fixes it; this is
+    // the case that used to hard-fail every single chunk identically when
+    // MODEL was invalid).
+    //
+    // AI_PIPELINE_AUDIT.md P0-2/BUG explicitly REMOVES quotaExhausted from
+    // this trigger (it used to be here) — for a day/project-level quota
+    // (the normal shape of a free tier), the primary and fallback models
+    // draw from the SAME exhausted pool, so probing a second model never
+    // helps and only spends another real request against an account
+    // already known to be out of capacity. callAi.js is what now reacts to
+    // quotaExhausted: it activates the shared cooldown (ai/quotaCooldown.js)
+    // so every OTHER pending/future call — this one's sibling chunks, a
+    // different user's request, everything — sees it immediately instead of
+    // each independently re-discovering the same exhaustion.
+    //
+    // A structurally malformed payload (not model-related) or a transient
+    // 5xx/429 (already retried against the same model inside
+    // attemptModel/withRetry above) do NOT trigger this either — a
+    // different model would fail on the same malformed payload too, and
+    // blindly cycling models on every transient blip would just double the
+    // retry storm.
+    if ((err.timedOut || err.modelIncompatible) && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
+      const reason = err.timedOut ? `timed out after ${timeoutMs}ms` : `model incompatibility (${err.message})`;
+      logger.warn(`[openrouter] ${label} failed on primary model "${MODEL}" (${reason}) — retrying once with fallback model "${FALLBACK_MODEL}".`);
+      try {
+        return await attemptModel(FALLBACK_MODEL, callOpts);
+      } catch (fallbackErr) {
+        // Both models tried and both failed — annotate so logs/diagnostics
+        // (chunkedGeneration.js, markFailed) show the full picture instead
+        // of just whichever model happened to fail last.
+        fallbackErr.primaryModel = MODEL;
+        fallbackErr.fallbackModel = FALLBACK_MODEL;
+        fallbackErr.bothModelsFailed = true;
+        throw fallbackErr;
+      }
     }
     throw err;
   }

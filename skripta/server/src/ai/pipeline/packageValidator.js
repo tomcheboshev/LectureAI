@@ -23,6 +23,7 @@ import {
   sanitizeChapterImages,
   sanitizeChapterFormulas,
 } from "./sectionValidators.js";
+import { logWarning } from "../../utils/logger.js";
 
 // Per-section item-level repair rules, shared between full-package
 // validation and single-section regeneration validation (sectionGeneration.js)
@@ -175,6 +176,23 @@ export function validateSections(pkg, counts, images = [], { scope = "full" } = 
   if (warnings.length) console.warn("[package-validator] warnings:", warnings);
 
   return { pkg, sections: report, warnings };
+}
+
+// Surfaces validateSections' soft-repair warnings (a dropped malformed
+// formula, a defaulted study_notes section, an out-of-range item count) to
+// the admin ErrorLog — previously these reached only console.warn, so a
+// systematic regression (e.g. the model starting to under-escape LaTeX
+// across many generations) was invisible outside individual packages/raw
+// stdout. See STUDY_NOTES_SPEC.md §21 item 4. One entry per generation call
+// (not per warning line) so a chapter-heavy package with several dropped
+// formulas doesn't spam the log — the full list is still in `context`.
+export function logValidationWarnings(warnings, ctx = {}) {
+  if (!warnings?.length) return;
+  logWarning(`Study package validation: ${warnings.length} warning(s) during generation.`, {
+    packageId: ctx.packageId,
+    ownerId: ctx.ownerId,
+    warnings,
+  });
 }
 
 /**

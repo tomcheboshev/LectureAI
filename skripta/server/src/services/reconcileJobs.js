@@ -1,6 +1,6 @@
 import StudyPackage from "../models/StudyPackage.js";
 import { enqueue } from "./jobQueue.js";
-import { runFilesRetry } from "../routes/packages.js";
+import { runFilesRetry, runAssessmentGeneration } from "../routes/packages.js";
 
 // jobQueue.js is a pure in-process array — a server restart drops every
 // in-flight background job with no state to resume from (see its own
@@ -28,6 +28,13 @@ import { runFilesRetry } from "../routes/packages.js";
 // *different*, still-running instance — it would need to be scoped by a
 // worker/instance id first.
 export async function reconcileStrandedJobs() {
+  // Runs unconditionally, before the early-return below — assessmentStatus
+  // is an independent track from the main `status` field this function's
+  // own query filters on, so a package that's `status:"completed"` (never
+  // matched by that query) but stranded mid-assessment must still be
+  // reconciled even when there happen to be zero stranded MAIN generations.
+  await reconcileStrandedAssessments();
+
   const stranded = await StudyPackage.find({ status: { $in: ["queued", "extracting", "generating", "saving"] } })
     .select("+sources.extracted_text")
     .lean();
@@ -71,4 +78,27 @@ export async function reconcileStrandedJobs() {
 
   if (resumedCount) console.log(`Resumed ${resumedCount} stranded generation job(s) from checkpoints.`);
   if (failedCount) console.warn(`Reconciled ${failedCount} stranded generation job(s) with no resumable checkpoints — marked failed.`);
+}
+
+// PRODUCTION_AUDIT.md BUG-01: assessmentStatus runs on its own independent
+// status track from the main `status` field above (see StudyPackage.js's
+// comment on assessmentStatus) — a package can be `status:"completed"`
+// (long past the loop above's query) while its assessment half is still
+// `"generating"` when the process dies. Nothing previously looked at this
+// field at boot at all, so a restart mid-assessment left it stuck forever —
+// the client polls, the "already generating" guard in the route silently
+// swallows every retry, and there is no way to tell "still genuinely running
+// on some other worker" from "orphaned by this exact crash" without a
+// timestamp (see assessmentStartedAt). Every one of these candidates is by
+// definition orphaned: this only runs once, at boot, before this process has
+// enqueued anything, so ANY row matching "generating" here was left behind
+// by the PREVIOUS process's death, not a job actually still in flight.
+async function reconcileStrandedAssessments() {
+  const stranded = await StudyPackage.find({ assessmentStatus: "generating" }).select("+raw_transcript").lean();
+  if (!stranded.length) return;
+
+  for (const doc of stranded) {
+    enqueue(() => runAssessmentGeneration(doc._id, doc.owner), { priority: 0, meta: { ownerId: doc.owner, packageId: doc._id, label: "resume-stranded-assessment" } });
+  }
+  console.log(`Resumed ${stranded.length} stranded assessment generation job(s).`);
 }

@@ -1,9 +1,23 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { requireAuth } from "../middleware/auth.js";
 import SupportTicket from "../models/SupportTicket.js";
 
 const router = Router();
 router.use(requireAuth);
+
+// PRODUCTION_AUDIT.md B5/P2-8 — unlike routes/contact.js (genuinely public,
+// no auth), ticket creation already requires a real authenticated account
+// and is covered by the global /api limiter — but a dedicated, tighter cap
+// on ticket creation specifically is still cheap, standard defense-in-depth
+// against one compromised/malicious account spamming the support queue.
+const ticketLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many support tickets submitted. Please try again later." },
+});
 
 function validateTicketInput(subject, body) {
   if (!subject || typeof subject !== "string" || !subject.trim()) return "Subject is required.";
@@ -14,7 +28,7 @@ function validateTicketInput(subject, body) {
 }
 
 // POST /api/support  { subject, body, priority? }
-router.post("/", async (req, res) => {
+router.post("/", ticketLimiter, async (req, res) => {
   try {
     const { subject, body, priority } = req.body;
     const validationError = validateTicketInput(subject, body);

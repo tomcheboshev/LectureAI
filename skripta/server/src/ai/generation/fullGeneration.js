@@ -30,9 +30,9 @@ import {
   suggestedCounts,
 } from "../../prompt/index.js";
 import { extractJson } from "../pipeline/jsonRepair.js";
-import { validateSections } from "../pipeline/packageValidator.js";
+import { validateSections, logValidationWarnings } from "../pipeline/packageValidator.js";
 import { recoverInvalidSections } from "../pipeline/recoveryManager.js";
-import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, assertNotTruncated, JSON_RETRY_CORRECTION } from "./callAi.js";
+import { callAi, buildMessages, MAX_OUTPUT_TOKENS, CALL_TIMEOUT_MS, isTruncated, JSON_RETRY_CORRECTION } from "./callAi.js";
 import { MAX_CHUNK_ATTEMPTS } from "../pipeline/chunking.js";
 import { withAppLevelRetry } from "../pipeline/retryLoop.js";
 import { logAiUsage } from "../usageLogger.js";
@@ -64,17 +64,31 @@ async function generateTeachingHalf(input, ctx, images) {
       console.log(
         `[generate:teaching] model=${response.model} attempt=${attempt}/${MAX_CHUNK_ATTEMPTS} promptChars=${input.transcript.length} responseChars=${response.text.length} finishReason=${response.finishReason} durationMs=${response.durationMs}`
       );
-      // Logged unconditionally, BEFORE the truncation/content-filter check
-      // below — previously this ran after assertNotTruncated, so a
-      // truncated (but still billed) response silently never reached
-      // AiUsage at all.
+      // Logged unconditionally, before the JSON extraction below — a
+      // truncated (but still billed) response must still reach AiUsage.
       logAiUsage(response, { ...ctx, kind: "generate", retryCount: attempt - 1 });
-      assertNotTruncated(response, "the teaching half of the study package");
 
+      // Salvage-first, same as chunkedGeneration.js's generateSynthesisHalf/
+      // generateChunkChapters (this call is the single-call-path equivalent
+      // of that same "teaching" content) — a "length"-truncated response is
+      // NOT automatically fatal. jsonrepair (inside extractJson) can often
+      // recover a complete, valid partial object from an unbalanced JSON
+      // string by dropping only the incomplete trailing field/array entry,
+      // and the soft validator downstream already tolerates missing/
+      // malformed sections gracefully. This used to hard-fail on ANY
+      // truncation via assertNotTruncated before ever attempting extraction
+      // — for a package whose content genuinely needs close to the full
+      // 9000-token ceiling, that meant every retry attempt (byte-identical
+      // request, same ceiling) truncated identically and the whole
+      // generation failed outright, even though most of a good response had
+      // already been produced and billed.
       try {
         return extractJson(response.text);
       } catch (parseErr) {
-        throw Object.assign(new Error(`teaching generation: invalid JSON (${parseErr.message})`), { invalidJson: true });
+        throw Object.assign(new Error(`teaching generation: ${isTruncated(response) ? "truncated and unparseable" : `invalid JSON (${parseErr.message})`}`), {
+          truncated: isTruncated(response),
+          invalidJson: !isTruncated(response),
+        });
       }
     },
     { maxAttempts: MAX_CHUNK_ATTEMPTS, label: "study package generation (teaching)" }
@@ -92,7 +106,8 @@ export async function generateTeachingOnly(input, ctx = {}, images = []) {
   try {
     const counts = suggestedCounts(input.transcript.length);
     const rawPkg = await generateTeachingHalf(input, ctx, images);
-    const { pkg, sections } = validateSections(rawPkg, counts, images, { scope: "teaching" });
+    const { pkg, sections, warnings } = validateSections(rawPkg, counts, images, { scope: "teaching" });
+    logValidationWarnings(warnings, ctx);
 
     return await recoverInvalidSections(
       {
@@ -152,12 +167,16 @@ async function generateAssessmentHalf({ video_title, subject, distilledSummary, 
         `[generate:assessment] model=${response.model} attempt=${attempt}/${MAX_CHUNK_ATTEMPTS} promptChars=${distilledSummary.length} responseChars=${response.text.length} finishReason=${response.finishReason} durationMs=${response.durationMs}`
       );
       logAiUsage(response, { ...ctx, kind: "generate", retryCount: attempt - 1 });
-      assertNotTruncated(response, "the assessment half of the study package");
 
+      // Salvage-first — see generateTeachingHalf's comment above for why
+      // truncation is no longer treated as automatically fatal here.
       try {
         return extractJson(response.text);
       } catch (parseErr) {
-        throw Object.assign(new Error(`assessment generation: invalid JSON (${parseErr.message})`), { invalidJson: true });
+        throw Object.assign(new Error(`assessment generation: ${isTruncated(response) ? "truncated and unparseable" : `invalid JSON (${parseErr.message})`}`), {
+          truncated: isTruncated(response),
+          invalidJson: !isTruncated(response),
+        });
       }
     },
     { maxAttempts: MAX_CHUNK_ATTEMPTS, label: "study package generation (assessment)" }
@@ -173,7 +192,8 @@ export async function generateAssessmentForPackage({ summary, video_title, subje
     const counts = suggestedCounts(transcript?.length || 0);
     const distilledSummary = buildDistilledSummaryText(summary);
     const rawPkg = await generateAssessmentHalf({ video_title, subject, distilledSummary, counts, material_category }, ctx);
-    const { pkg, sections } = validateSections(rawPkg, counts, [], { scope: "assessment" });
+    const { pkg, sections, warnings } = validateSections(rawPkg, counts, [], { scope: "assessment" });
+    logValidationWarnings(warnings, ctx);
 
     const recovered = await recoverInvalidSections(
       { pkg, sections, counts, video_title, subject, transcript, isMultiSource: false },

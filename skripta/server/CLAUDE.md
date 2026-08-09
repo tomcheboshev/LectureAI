@@ -58,10 +58,14 @@ route mounted with `express.raw()` before JSON parsing** (`/api/billing/webhook`
 to verify the Stripe signature) → `express.json({limit:"2mb"})` → global rate limiter on `/api` → static
 `/uploads` (avatars only) → routes → 404 handler → centralized error middleware.
 
-Process-level `unhandledRejection`/`uncaughtException` handlers log and **keep the process alive**
-deliberately — the in-process job queue (see Performance) would lose all in-flight generation jobs on a
-crash, so this is a considered tradeoff, not an oversight; don't "fix" it into a crash-and-restart pattern
-without addressing that.
+`unhandledRejection` is logged and the process is kept alive deliberately — the in-process job queue (see
+Performance) would lose all in-flight generation jobs on a crash, so this is a considered tradeoff, not an
+oversight. `uncaughtException` is handled differently (PRODUCTION_AUDIT.md BUG-05): it triggers the same
+graceful shutdown SIGTERM/SIGINT use, then exits — Node's own guidance is that continuing after an uncaught
+exception risks silent corruption from whatever state the process was mid-mutating, not just losing the
+in-flight queue. This is only safe because [`DEPLOYMENT.md`](../DEPLOYMENT.md) documents a hard requirement:
+exactly one instance, run behind a supervisor that auto-restarts on exit. Don't revert this to "log and keep
+serving" without also removing that supervisor requirement.
 
 On boot: `reconcileStrandedJobs()` runs once (marks any `StudyPackage` stuck `generating` after a restart as
 failed — see `docs/adr/0001` for why this exists instead of a durable queue), and `purgeExpiredDeletions()`

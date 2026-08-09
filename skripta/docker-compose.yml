@@ -32,6 +32,19 @@ services:
       PORT: "3000"
     depends_on:
       - mongo
+    # PRODUCTION_AUDIT.md P0-3: the app's own in-process job queue, AI rate
+    # limiter, and per-user mutex are single-instance-only by construction
+    # (see DEPLOYMENT.md) — Compose/Docker's own restart supervision plus a
+    # real healthcheck (hits the same GET /api/health the server already
+    # exposes, which checks actual Mongo connectivity) is what makes
+    # "exactly one instance, auto-restarted on failure" a safety net instead
+    # of a manual expectation. Never scale this service beyond replicas: 1.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     volumes:
       # Named volume (not a bind mount) for uploaded avatars — persists
       # across container recreation in local dev. Per

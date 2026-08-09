@@ -1,4 +1,5 @@
 import katex from "katex";
+import { sanitizeHtml } from "./useSafeHtml.js";
 
 function escapeHtml(str) {
   return str
@@ -169,7 +170,7 @@ export function renderInline(text) {
  */
 export function renderLatexText(text) {
   if (!text) return "";
-  return renderInline(text).replace(/\n/g, "<br>");
+  return sanitizeHtml(renderInline(text).replace(/\n/g, "<br>"));
 }
 
 /**
@@ -180,5 +181,5 @@ export function renderLatexText(text) {
  */
 export function renderBlockFormula(formula) {
   const trimmed = String(formula || "").trim().replace(/^\${1,2}/, "").replace(/\${1,2}$/, "");
-  return renderMath(trimmed, true);
+  return sanitizeHtml(renderMath(trimmed, true));
 }

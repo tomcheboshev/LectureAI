@@ -27,7 +27,7 @@
 
         <div class="mt-4 sm:mt-6 text-center max-w-xl animate-fade-up" style="animation-delay: 0.1s">
           <h1 class="font-display font-black text-2xl sm:text-4xl tracking-tight">
-            {{ status === "completed" ? t("studyPackage.generation.titleComplete") : t("studyPackage.generation.title") }}
+            {{ titleText }}
           </h1>
           <p class="mt-2 text-sm sm:text-base text-white/45 truncate">{{ subtitle }}</p>
         </div>
@@ -93,12 +93,22 @@ const pkgRef = computed(() => props.pkg);
 const status = computed(() => props.pkg.status);
 const progress = computed(() => props.pkg.progress ?? 0);
 const sourceCount = computed(() => props.pkg.sources?.length ?? 1);
+const titleText = computed(() => {
+  if (status.value === "completed") return t("studyPackage.generation.titleComplete");
+  if (status.value === "waiting_for_ai") return t("studyPackage.generation.titleWaiting");
+  return t("studyPackage.generation.title");
+});
 const subtitle = computed(() => {
+  // A real title (already known before generation finishes) still takes
+  // priority while waiting_for_ai — the reassuring message belongs in the
+  // title line above, not by hiding a title the user already recognizes.
   const title = props.pkg.metadata?.video_title;
   if (title && title !== "Generating…") return title;
-  return status.value === "completed" ? t("studyPackage.generation.subtitleComplete") : t("studyPackage.generation.subtitleDefault");
+  if (status.value === "completed") return t("studyPackage.generation.subtitleComplete");
+  if (status.value === "waiting_for_ai") return t("studyPackage.generation.subtitleWaiting");
+  return t("studyPackage.generation.subtitleDefault");
 });
-const ariaLabel = computed(() => (status.value === "completed" ? t("studyPackage.generation.titleComplete") : t("studyPackage.generation.title")));
+const ariaLabel = computed(() => titleText.value);
 
 const startedAt = computed(() => props.pkg.createdAt);
 const { formattedElapsed, formattedRemaining } = useElapsedEstimate(startedAt, progress);

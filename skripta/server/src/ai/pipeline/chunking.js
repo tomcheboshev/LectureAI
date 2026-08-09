@@ -37,11 +37,15 @@ export const MAX_CHUNK_ATTEMPTS = Number(process.env.AI_CHUNK_MAX_RETRIES) || 2;
 // would raise this value and add the recursion in generateChunkChapters.
 export const AI_CHUNK_MAX_SPLIT_DEPTH = 0;
 
-// SPEED: raised from 2 — more chunk-summary calls in flight at once directly
-// cuts wall-clock time for multi-source/large-source uploads. Bounded (not
-// unbounded) so a huge multi-file upload doesn't fire dozens of calls at
-// once and blow through the rate limiter's RPM/TPM budget before any finish.
-export const CHUNK_CONCURRENCY = 3;
+// Predictable throughput > aggressive parallel requests that exhaust quota
+// (see docs/adr or the "never fail" reliability work) — env-configurable so
+// a deployment with real headroom (a paid tier, a generous RPM/TPM budget)
+// can raise it, but the out-of-the-box default is conservative rather than
+// tuned for raw speed. Previously a flat, non-configurable 3; every chunk
+// still funnels through the SAME acquireRateLimitSlot queue regardless of
+// this value, so raising it just changes how many requests can be
+// in-flight waiting on that queue at once, not how many can bypass it.
+export const CHUNK_CONCURRENCY = Number(process.env.AI_GENERATION_CONCURRENCY) || 2;
 
 // A fenced code block spans multiple "paragraphs" under naive \n{2,}
 // splitting (blank lines are common inside a function body), so without
@@ -120,6 +124,57 @@ export function addOverlapContext(pieces, overlapChars = CHUNK_OVERLAP_CHARS) {
     const tail = pieces[i - 1].slice(-overlapChars);
     return `[CONTEXT CARRIED OVER FROM THE PREVIOUS PART OF THIS SOURCE — for continuity only, do not summarize this excerpt itself]\n${tail}\n[END CARRIED-OVER CONTEXT — the material to summarize starts below]\n\n${piece}`;
   });
+}
+
+// Groups an ORDERED list of already-detected {title, text} sections (see
+// ai/pipeline/layoutExtraction.js / StructuredLecture) into pieces no larger
+// than maxChars — the structure-aware alternative to splitTextIntoChunks'
+// blind character-count slicing (see chunkedGeneration.js's own comment on
+// why: a rule-based heading detector already knows the document's real
+// section boundaries; splitting blind to them risks cutting a chunk
+// mid-topic even though the real boundary was known all along). Consecutive
+// small sections are packed into one piece together (never one AI call per
+// tiny detected heading — that would multiply request count for no benefit,
+// directly against the "minimize AI calls" goal); a single section that
+// alone exceeds maxChars is hard-split via splitTextIntoChunks, the same
+// fallback slicer used elsewhere, so no text is ever dropped. Each section's
+// text is prefixed with a "### <title>" marker so the model sees exactly
+// where the source's own real boundaries are — see SUMMARY_CHUNK_SYSTEM_PROMPT's
+// instruction to preserve these titles/order rather than inventing new ones.
+export function groupSectionsIntoChunks(sections, maxChars) {
+  const pieces = [];
+  let current = [];
+  let currentChars = 0;
+
+  const sectionMarkerText = (section, text) => `### ${section.title || "Untitled section"}\n${text}`;
+
+  const flush = () => {
+    if (!current.length) return;
+    pieces.push({
+      text: current.map((s) => sectionMarkerText(s, s.text)).join("\n\n"),
+      titles: current.map((s) => s.title).filter(Boolean),
+    });
+    current = [];
+    currentChars = 0;
+  };
+
+  for (const section of sections) {
+    // +10 for the "### \n" marker overhead itself, so a section right at
+    // the boundary doesn't silently push a piece slightly over maxChars.
+    const sectionChars = section.text.length + (section.title?.length || 0) + 10;
+    if (sectionChars > maxChars) {
+      flush();
+      for (const sub of splitTextIntoChunks(section.text, maxChars)) {
+        pieces.push({ text: sectionMarkerText(section, sub), titles: section.title ? [section.title] : [] });
+      }
+      continue;
+    }
+    if (currentChars + sectionChars > maxChars && current.length) flush();
+    current.push(section);
+    currentChars += sectionChars;
+  }
+  flush();
+  return pieces;
 }
 
 // Images are extracted in document order, so an image's index relative to

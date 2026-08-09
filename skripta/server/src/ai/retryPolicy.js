@@ -6,14 +6,29 @@
 // independently hardcoding its own backoff formula (previously six
 // near-identical `2000 * 2 ** n` expressions scattered across five files).
 //
-// 2s -> 5s -> 10s between attempts (4 attempts total, counting the first) —
-// long enough to ride out a genuinely transient blip (a per-minute rate
-// limit window rolling over, a brief upstream 503) without hammering the
-// provider, short enough that a real generation isn't stuck for minutes on
-// a section that's going to succeed on retry anyway. A section that still
-// fails after this ladder is marked pending for later automatic recovery
-// (see services/generationCheckpoints.js), not failed outright.
+// 2s -> 5s -> 10s between attempts — the full backoff SHAPE (used by the
+// app-level retry loop, ai/pipeline/retryLoop.js, whose maxAttempts is
+// controlled separately by MAX_CHUNK_ATTEMPTS in ai/pipeline/chunking.js).
+// A section that still fails after its retry budget is marked pending for
+// later automatic recovery (see services/generationCheckpoints.js), not
+// failed outright.
 export const RETRY_DELAYS_MS = [2000, 5000, 10000];
+
+// AI_PIPELINE_AUDIT.md P0-3 ("collapse nested retries into ONE total
+// attempt budget") — the provider-transport-level HTTP retry
+// (provider/openrouter.js's withRetry, shared by gemini.js) previously
+// defaulted to RETRY_DELAYS_MS.length (3 retries = 4 total HTTP attempts).
+// Combined with the app-level retry loop's own attempts (MAX_CHUNK_ATTEMPTS,
+// currently 2) and same-provider model fallback (up to 2 models), one
+// logical call could fire up to ~8 real HTTP requests for a sustained
+// transient error before giving up — all admitted through the rate limiter
+// as if it were a single request (the exact bug the rate-limiter fix
+// addresses separately). 1 retry (2 total attempts) at THIS layer, combined
+// with the app level's own 2 attempts, caps a sustained-transient-error
+// storm at 2×2=4 real HTTP requests per model instead of 2×4=8 — still
+// enough to ride out a genuine one-off blip, without amplifying a real
+// outage into dozens of wasted requests.
+export const PROVIDER_HTTP_RETRIES = Number(process.env.AI_PROVIDER_HTTP_RETRIES) || 1;
 
 // +/-20% jitter. Many generations retrying in lockstep against the same
 // shared provider outage would otherwise all retry at the exact same

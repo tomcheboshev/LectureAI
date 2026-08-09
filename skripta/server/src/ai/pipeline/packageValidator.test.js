@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { validateSections, validateSectionValue } from "./packageValidator.js";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const logWarningMock = vi.fn();
+vi.mock("../../utils/logger.js", () => ({ logWarning: (...args) => logWarningMock(...args) }));
+
+const { validateSections, validateSectionValue, logValidationWarnings } = await import("./packageValidator.js");
 
 // A minimal-but-complete counts object matching what suggestedCounts()
 // would produce, sized so a 5-item array is "within range" for every
@@ -137,5 +141,25 @@ describe("validateSectionValue", () => {
   it("passes through study_notes/edge_cases_and_limits without item-level repair", () => {
     const notes = { main_ideas: ["x"] };
     expect(validateSectionValue("study_notes", notes, counts)).toBe(notes);
+  });
+});
+
+describe("logValidationWarnings", () => {
+  beforeEach(() => logWarningMock.mockReset());
+
+  it("does nothing when there are no warnings", () => {
+    logValidationWarnings([], { packageId: "p1" });
+    logValidationWarnings(undefined, { packageId: "p1" });
+    expect(logWarningMock).not.toHaveBeenCalled();
+  });
+
+  it("logs a single summary warning (not one per line) with the full list in context", () => {
+    const warnings = ["chapter formulas: 2 entries with malformed LaTeX dropped.", "study_notes missing or malformed — defaulted."];
+    logValidationWarnings(warnings, { packageId: "p1", ownerId: "u1" });
+
+    expect(logWarningMock).toHaveBeenCalledTimes(1);
+    const [message, context] = logWarningMock.mock.calls[0];
+    expect(message).toMatch(/2 warning/);
+    expect(context).toEqual({ packageId: "p1", ownerId: "u1", warnings });
   });
 });

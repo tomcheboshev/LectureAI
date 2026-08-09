@@ -10,6 +10,7 @@
 
 import { withRetry } from "./openrouter.js";
 import { logger } from "../../utils/logger.js";
+import { isModelIncompatible } from "../errorClassification.js";
 
 const BASE_URL = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta";
 const API_KEY = process.env.GEMINI_API_KEY;
@@ -18,6 +19,19 @@ const API_KEY = process.env.GEMINI_API_KEY;
 // auto-router) a single pinned model id with consistent latency/capability —
 // same reasoning as openrouter.js's own MODEL comment. Both primary and
 // fallback are env-overridable; these are only the out-of-the-box defaults.
+// AI_PIPELINE_AUDIT.md section 5 — restores a safe hardcoded default
+// (previously `process.env.GEMINI_MODEL` with NO fallback at all — an
+// uncommitted, unintentional-looking regression found while implementing
+// this audit: MODEL/FALLBACK_MODEL would silently resolve to `undefined`
+// in any environment that didn't explicitly set these two vars, sending
+// requests to `/models/undefined:generateContent` instead of failing at
+// boot with a clear message). Unlike openrouter.js's MODEL (deliberately
+// has NO fallback, see that file's BUG-03 comment — a wrong hardcoded
+// OpenRouter id silently shadowed the real one), a hardcoded Gemini default
+// here is safe: "gemini-2.5-flash" is Google's own current model id, not a
+// guess, and unlike the OpenRouter bug this isn't reading a DIFFERENT
+// provider's env var by mistake — it's this file's own, correctly-scoped
+// env var with a sane fallback if unset.
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
 
@@ -138,6 +152,9 @@ async function throwForResponse(res) {
   e.rawMessage = message;
   if (friendly) e.userFacing = true;
   if (!RETRYABLE_STATUSES.has(status)) e.permanent = true;
+  // Same model-vs-payload distinction as openrouter.js's throwForResponse —
+  // see errorClassification.js and that file's comment for the reasoning.
+  if (isModelIncompatible(status, message)) e.modelIncompatible = true;
   const retryAfterHeader = res.headers.get("retry-after");
   const retryAfterSecs = parseFloat(retryAfterHeader || "");
   if (Number.isFinite(retryAfterSecs)) e.retryAfterMs = retryAfterSecs * 1000;
@@ -176,13 +193,19 @@ async function fetchJson(url, body, timeoutMs) {
   }
 }
 
-async function attemptModel(model, { system, messages, maxTokens, timeoutMs, responseFormat, label }) {
+async function attemptModel(model, { system, messages, maxTokens, timeoutMs, responseFormat, label, estimatedTokens }) {
   const body = buildRequestBody({ system, messages, maxTokens, responseFormat });
   const payloadChars = JSON.stringify(body).length;
   logger.info(`[gemini] ${label}: model=${model} maxTokens=${maxTokens} payloadChars=${payloadChars}`);
 
   const startedAt = Date.now();
-  const data = await withRetry(() => fetchJson(`${BASE_URL}/models/${model}:generateContent`, body, timeoutMs), { label });
+  let data;
+  try {
+    data = await withRetry(() => fetchJson(`${BASE_URL}/models/${model}:generateContent`, body, timeoutMs), { label, estimatedTokens });
+  } catch (err) {
+    err.model = model;
+    throw err;
+  }
   const durationMs = Date.now() - startedAt;
 
   const candidate = data.candidates?.[0];
@@ -213,9 +236,10 @@ async function attemptModel(model, { system, messages, maxTokens, timeoutMs, res
  * @param {number} [opts.timeoutMs]
  * @param {"json"} [opts.responseFormat] - request JSON-mode output.
  * @param {string} [opts.label] - for logging.
+ * @param {number} [opts.estimatedTokens] - pre-computed per-request token estimate (callAi.js), forwarded to every real HTTP attempt for rate-limit budgeting.
  * @returns {Promise<{text: string, finishReason: string, usage: {promptTokens:number, completionTokens:number, totalTokens:number}, model: string, provider: string, durationMs: number}>}
  */
-export async function chatComplete({ system, messages, maxTokens, timeoutMs = 120000, responseFormat, label = "AI request" } = {}) {
+export async function chatComplete({ system, messages, maxTokens, timeoutMs = 120000, responseFormat, label = "AI request", estimatedTokens = 0 } = {}) {
   if (!API_KEY) {
     const e = new Error("The AI service's API key is invalid or missing. Check the server's GEMINI_API_KEY configuration.");
     e.userFacing = true;
@@ -223,16 +247,34 @@ export async function chatComplete({ system, messages, maxTokens, timeoutMs = 12
     throw e;
   }
 
-  const callOpts = { system, messages, maxTokens, timeoutMs, responseFormat, label };
+  const callOpts = { system, messages, maxTokens, timeoutMs, responseFormat, label, estimatedTokens };
   try {
     return await attemptModel(MODEL, callOpts);
   } catch (err) {
-    // Same automatic-fallback-on-timeout-only policy as openrouter.js: a
-    // 4xx/permanent error fails identically on any model, and a transient
-    // 5xx/429 already got its own retry against the same model above.
-    if (err.timedOut && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
-      logger.warn(`[gemini] ${label} timed out on primary model "${MODEL}" after ${timeoutMs}ms — retrying once with fallback model "${FALLBACK_MODEL}".`);
-      return attemptModel(FALLBACK_MODEL, callOpts);
+    // Same policy as openrouter.js's chatComplete — fall back once, to a
+    // different configured model, ONLY on a timeout or a model-incompatible
+    // error (invalid/deprecated model id, no permission, model not found —
+    // see errorClassification.js). AI_PIPELINE_AUDIT.md P0-2 explicitly
+    // REMOVES quotaExhausted from this trigger (previously here): for a
+    // day/project-level free-tier quota, flash and flash-lite draw from the
+    // SAME exhausted pool, so probing the fallback model never helps and
+    // only spends a second real request against an account already known
+    // to be out of capacity. callAi.js now reacts to quotaExhausted
+    // directly — activating the shared cooldown (ai/quotaCooldown.js) so
+    // every other pending/future call sees it immediately. A structurally
+    // malformed payload or a transient 5xx/429 (already retried against the
+    // same model above) does NOT trigger this either.
+    if ((err.timedOut || err.modelIncompatible) && FALLBACK_MODEL && FALLBACK_MODEL !== MODEL) {
+      const reason = err.timedOut ? `timed out after ${timeoutMs}ms` : `model incompatibility (${err.message})`;
+      logger.warn(`[gemini] ${label} failed on primary model "${MODEL}" (${reason}) — retrying once with fallback model "${FALLBACK_MODEL}".`);
+      try {
+        return await attemptModel(FALLBACK_MODEL, callOpts);
+      } catch (fallbackErr) {
+        fallbackErr.primaryModel = MODEL;
+        fallbackErr.fallbackModel = FALLBACK_MODEL;
+        fallbackErr.bothModelsFailed = true;
+        throw fallbackErr;
+      }
     }
     throw err;
   }

@@ -1,6 +1,14 @@
 // Central plan definitions. Keep this the single source of truth for what
 // each plan allows — routes and the frontend both read from here (the
 // frontend gets a copy via GET /api/auth/me).
+//
+// maxAiActionsPerDay caps user-triggered, individually-billed AI calls
+// (explain/regenerate/generate-assessment — see services/aiQuota.js) that
+// are NOT already covered by maxPackages. Generation itself (one call per
+// package, already gated by maxPackages) is not double-counted here.
+// Conservative-but-generous starting values — no real usage data exists yet
+// to tune these against; revisit once production traffic shows real
+// per-plan action rates.
 export const PLAN_LIMITS = {
   free: {
     maxPackages: 10,
@@ -8,6 +16,7 @@ export const PLAN_LIMITS = {
     maxFileSizeMB: 25,
     watermark: true,
     priority: 0,
+    maxAiActionsPerDay: 20,
   },
   pro: {
     maxPackages: Infinity,
@@ -15,6 +24,7 @@ export const PLAN_LIMITS = {
     maxFileSizeMB: 100,
     watermark: false,
     priority: 1,
+    maxAiActionsPerDay: 200,
   },
   enterprise: {
     maxPackages: Infinity,
@@ -22,6 +32,7 @@ export const PLAN_LIMITS = {
     maxFileSizeMB: 250,
     watermark: false,
     priority: 2,
+    maxAiActionsPerDay: 1000,
   },
 };
 

@@ -19,6 +19,7 @@ import php from "highlight.js/lib/languages/php";
 import ruby from "highlight.js/lib/languages/ruby";
 import plaintext from "highlight.js/lib/languages/plaintext";
 import { renderLatexSegments, renderInline } from "./useLatex.js";
+import { sanitizeHtml } from "./useSafeHtml.js";
 
 hljs.registerLanguage("javascript", javascript);
 hljs.registerLanguage("typescript", typescript);
@@ -160,41 +161,123 @@ function extractTables(text, placeholders) {
   return out.join("\n");
 }
 
-// Matches a single-line ATX heading (# through ####) — shared between
-// renderBlock's heading branch and extractHeadingSections so the rendered
-// heading and the "on this page" TOC list are always driven by identical
-// heading detection and can never drift apart.
+// Matches a placeholder token (code/callout, display math, or table) that an
+// earlier extraction pass swapped in for a block that could legitimately span
+// blank lines. Recognized both as a whole block and as a standalone line
+// inside a mixed block (e.g. "Here is code:\nCODEBLOCKPLACEHOLDER0\nNext.").
+const PLACEHOLDER_LINE_RE = /^(?:CODEBLOCK|MATHBLOCK|TABLE)PLACEHOLDER\d+$/;
 const HEADING_RE = /^(#{1,4})\s+(.+)$/;
+const BLOCKQUOTE_RE = /^>\s?(.*)$/;
+const BULLET_RE = /^[-*]\s+(.*)$/;
+const ORDERED_RE = /^\d+\.\s+(.*)$/;
 
-// Renders one blank-line-delimited block (heading, list, paragraph, or a
-// placeholder token for a piece already rendered up front — code/math/table).
-// Split out of renderMarkdown as a named function so extractHeadingSections
-// (and renderMarkdown's own idPrefix option) can share HEADING_RE/
-// slugifyHeading without duplicating the heading-detection logic.
+// Parses ONE blank-line-delimited block into (possibly several) HTML
+// elements. Unlike the previous whole-block heuristics — which required a
+// heading to be alone in its block and required EVERY line of a list block to
+// be a list item — this walks the block line-by-line, so the real patterns
+// generated content actually produces render correctly:
+//   * a "### Heading" immediately followed by its paragraph on the next line
+//     (no blank line between) — previously leaked the literal "### Heading";
+//   * a list preceded by an intro line ("Key steps:") or containing a wrapped
+//     continuation line — previously collapsed the WHOLE list into a <p> with
+//     visible "-" markers;
+//   * blockquotes ("> ...") — previously leaked as "&gt; ...".
+// Inline formatting, LaTeX, and the v-html safety model are unchanged: every
+// text span still flows through renderInline (which HTML-escapes everything
+// that isn't math or one of the fixed inline tags it emits).
+//
+// idPrefix (for the Study Notes chapter TOC): when non-empty, every heading
+// rendered here also gets a matching id="<idPrefix><slug>" so ChapterToc.vue
+// can link straight to it — see extractHeadingSections below, which builds
+// the same ids from the same HEADING_RE/slugifyHeading so the two can never
+// drift apart.
 function renderBlock(block, idPrefix) {
-  const trimmedBlock = block.trim();
-  if (/^CODEBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-  if (/^MATHBLOCKPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-  if (/^TABLEPLACEHOLDER\d+$/.test(trimmedBlock)) return trimmedBlock;
-
-  const headingMatch = trimmedBlock.match(HEADING_RE);
-  if (headingMatch && !trimmedBlock.includes("\n")) {
-    const level = Math.min(headingMatch[1].length + 3, 6); // ## -> h5, ### -> h6, capped
-    const idAttr = idPrefix ? ` id="${idPrefix}${slugifyHeading(headingMatch[2])}"` : "";
-    return `<h${level} class="rich-heading"${idAttr}>${renderInline(headingMatch[2])}</h${level}>`;
-  }
+  const trimmed = block.trim();
+  if (PLACEHOLDER_LINE_RE.test(trimmed)) return trimmed;
 
   const lines = block.split("\n");
-  const isBulletList = lines.every((l) => /^\s*[-*]\s+/.test(l));
-  const isNumberedList = lines.every((l) => /^\s*\d+\.\s+/.test(l));
+  const out = [];
+  let para = [];
+  const flushPara = () => {
+    if (para.length) {
+      out.push(`<p>${renderInline(para.join("\n")).replace(/\n/g, "<br>")}</p>`);
+      para = [];
+    }
+  };
 
-  if (isBulletList) {
-    return `<ul>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*[-*]\s+/, ""))}</li>`).join("")}</ul>`;
+  let i = 0;
+  while (i < lines.length) {
+    const raw = lines[i];
+    const line = raw.trim();
+
+    if (PLACEHOLDER_LINE_RE.test(line)) {
+      flushPara();
+      out.push(line);
+      i++;
+      continue;
+    }
+
+    const heading = line.match(HEADING_RE);
+    if (heading) {
+      flushPara();
+      const level = Math.min(heading[1].length + 3, 6); // ## -> h5, ### -> h6, capped
+      const idAttr = idPrefix ? ` id="${idPrefix}${slugifyHeading(heading[2])}"` : "";
+      out.push(`<h${level} class="rich-heading"${idAttr}>${renderInline(heading[2])}</h${level}>`);
+      i++;
+      continue;
+    }
+
+    if (BLOCKQUOTE_RE.test(line)) {
+      flushPara();
+      const quoted = [];
+      while (i < lines.length) {
+        const m = lines[i].trim().match(BLOCKQUOTE_RE);
+        if (!m) break;
+        quoted.push(m[1]);
+        i++;
+      }
+      out.push(`<blockquote class="rich-quote">${renderInline(quoted.join("\n")).replace(/\n/g, "<br>")}</blockquote>`);
+      continue;
+    }
+
+    const isBullet = BULLET_RE.test(line);
+    const isOrdered = ORDERED_RE.test(line);
+    if (isBullet || isOrdered) {
+      flushPara();
+      const ordered = isOrdered;
+      const re = ordered ? ORDERED_RE : BULLET_RE;
+      const items = [];
+      while (i < lines.length) {
+        const lraw = lines[i];
+        const ltrim = lraw.trim();
+        const m = ltrim.match(re);
+        if (m) {
+          items.push(m[1]);
+          i++;
+          continue;
+        }
+        // A line of the OTHER list type ends this list (the outer loop starts
+        // the new one). A blank line or a non-indented plain line ends it too.
+        if (BULLET_RE.test(ltrim) || ORDERED_RE.test(ltrim)) break;
+        // An indented, non-empty continuation line is a wrapped list item —
+        // fold it into the current item instead of dropping the whole list.
+        if (ltrim !== "" && /^\s+\S/.test(lraw) && items.length) {
+          items[items.length - 1] += " " + ltrim;
+          i++;
+          continue;
+        }
+        break;
+      }
+      const tag = ordered ? "ol" : "ul";
+      out.push(`<${tag}>${items.map((x) => `<li>${renderInline(x)}</li>`).join("")}</${tag}>`);
+      continue;
+    }
+
+    para.push(raw);
+    i++;
   }
-  if (isNumberedList) {
-    return `<ol>${lines.map((l) => `<li>${renderInline(l.replace(/^\s*\d+\.\s+/, ""))}</li>`).join("")}</ol>`;
-  }
-  return `<p>${renderInline(block).replace(/\n/g, "<br>")}</p>`;
+  flushPara();
+  return out.join("");
 }
 
 // Scans raw chapter description text for ##/### headings WITHOUT doing a
@@ -219,9 +302,9 @@ export function extractHeadingSections(text, idPrefix) {
 
 /**
  * Rich block-level renderer: headings, GFM tables, callout boxes, code
- * fences, LaTeX, lists, and inline formatting. Used for long-form
- * generated content (chapter descriptions, worked solutions, full lecture
- * summaries) and chat replies.
+ * fences, LaTeX, lists, blockquotes, and inline formatting. Used for
+ * long-form generated content (chapter descriptions, worked solutions, full
+ * lecture summaries) and chat replies.
  */
 export function renderMarkdown(text, { copyLabel = "Copy", idPrefix = "" } = {}) {
   if (!text) return "";
@@ -262,9 +345,10 @@ export function renderMarkdown(text, { copyLabel = "Copy", idPrefix = "" } = {})
 
   const blocks = withPlaceholders.split(/\n{2,}/).map((block) => renderBlock(block, idPrefix));
 
-  return blocks
+  const html = blocks
     .join("")
     .replace(/CODEBLOCKPLACEHOLDER(\d+)/g, (_, i) => codeBlocks[Number(i)])
     .replace(/MATHBLOCKPLACEHOLDER(\d+)/g, (_, i) => mathBlocks[Number(i)])
     .replace(/TABLEPLACEHOLDER(\d+)/g, (_, i) => tablePlaceholders[Number(i)]);
+  return sanitizeHtml(html);
 }

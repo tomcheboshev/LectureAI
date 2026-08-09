@@ -19,6 +19,7 @@ import { cleanExtractedText, flagSuspiciousInstructions } from "../ai/pipeline/t
 import { filterRelevantImages } from "../ai/pipeline/imageFilter.js";
 import { hashCleanedText, findDuplicateStructuredLecture, findClonablePackage, updatePackageWithClonedContent } from "../services/structuredLecture.js";
 import { checkpointsBySource } from "../services/generationCheckpoints.js";
+import { assertAiActionAllowed } from "../services/aiQuota.js";
 import { buildStructuredLecture } from "../ai/pipeline/buildStructuredLecture.js";
 import {
   extractYoutubeVideoId,
@@ -52,6 +53,35 @@ const HARD_FILE_COUNT_CAP = 50;
 const HARD_FILE_SIZE_CAP_MB = 250;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: HARD_FILE_SIZE_CAP_MB * 1024 * 1024 } });
 const IMAGE_MIMETYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
+
+// See the generate-assessment route's staleness guard below (PRODUCTION_AUDIT.md
+// BUG-01) — a real in-flight assessment call never legitimately takes this
+// long (CALL_TIMEOUT_MS.assessment=120s + a handful of retries/recovery
+// attempts, comfortably under this).
+const ASSESSMENT_STALE_MS = 10 * 60 * 1000;
+
+// AI_PIPELINE_AUDIT.md P1-1: phase-gate every "secondary" AI feature off —
+// the deferred ASSESSMENT half (quiz/flashcards/practice_tasks/true_false/
+// learning_path, a whole extra ~9000-token call per package) AND
+// explain/"chat" (chatAndExplain.js's explainConcept) — the product
+// requirement right now is zero AI spend on anything beyond the core
+// TEACHING generation. One flag for both: the audit groups them together
+// (§17/§37 "quiz / flashcards / practice / true-false / learning-path /
+// chat — defer/disable to save quota this phase") and they're both
+// optional, on-demand, user-initiated calls rather than the core product
+// (summary/notes), so there's no reason to gate them independently.
+// Deliberately a runtime flag, not a code deletion: generateAssessmentForPackage,
+// explainConcept, the routes, and the client UI all stay intact — this is a
+// one-line revert once these are wanted again. Defaults OFF (must opt in
+// with "true") so a forgotten/missing env var fails toward "no AI spend",
+// not the opposite. Checked in three places: this route, the /explain
+// route below, and runAssessmentGeneration (covers the reconcile-sweep
+// resume path for jobs that were already "generating" before this flag was
+// turned off).
+const ASSESSMENT_GENERATION_ENABLED = process.env.ASSESSMENT_GENERATION_ENABLED === "true";
+const ASSESSMENT_DISABLED_MESSAGE =
+  "Quiz, flashcards, and practice questions are temporarily unavailable while we optimize study package generation. Your summary and study notes are still fully available.";
+const EXPLAIN_DISABLED_MESSAGE = "The AI concept explainer is temporarily unavailable while we optimize study package generation.";
 
 function validateTranscript(transcript) {
   if (!transcript || typeof transcript !== "string" || transcript.trim().length < 50) {
@@ -259,7 +289,13 @@ function logStage(id, message) {
 // stranded-job reconciliation in index.js only runs at startup) — retry
 // this specific write before giving up, and log loudly if even that fails.
 async function markFailed(id, err, fallback) {
-  logError(err, { packageId: id, stage: "generation" });
+  // internalDiagnostics (see chunkedGeneration.js — provider/model/status/
+  // error-category per failed chunk) is intentionally never part of
+  // generationError below (that stays the short, friendly, userFacing
+  // string a real user sees) — it's attached here to the ErrorLog context
+  // instead, so an admin/developer investigating a failed generation gets
+  // useful specifics instead of having to grep server logs by timestamp.
+  logError(err, { packageId: id, stage: "generation", ...(err?.internalDiagnostics ? { diagnostics: err.internalDiagnostics } : {}) });
   const update = { status: "failed", progress: 0, generationError: userFacingMessage(err, fallback), $unset: { progressDetail: "" } };
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -274,6 +310,45 @@ async function markFailed(id, err, fallback) {
   console.error(
     `[pipeline:${id}] Giving up on marking this package as failed after 3 attempts — it will stay stuck on its current status until the next server restart's stranded-job reconciliation.`
   );
+}
+
+// A quota-exhaustion pause (chunkedGeneration.js tags its abort throw
+// waitingForAi:true — see that file's comment) is NOT a failure: whatever
+// sources already succeeded are already checkpointed, and
+// services/recoverySweep.js resumes this package automatically once quota
+// is expected to have reset, no user action required. Deliberately does
+// NOT call logError/write to ErrorLog the way markFailed does — this is an
+// expected, self-resolving condition an admin doesn't need paged on, not a
+// bug to investigate.
+async function markWaitingForAi(id, err) {
+  const message = "Study Notes are waiting for AI capacity. Your generated sections are saved and generation will continue automatically.";
+  logStage(id, `Waiting for AI capacity (${err.failureCategory || "quota_exhausted"}, model=${err.model || "n/a"}): ${err.message}`);
+  const update = {
+    status: "waiting_for_ai",
+    progressDetail: message,
+    waitingForAi: {
+      since: new Date(),
+      failureCategory: err.failureCategory || "quota_exhausted",
+      model: err.model || undefined,
+      retryAfterMs: err.retryAfterMs || undefined,
+    },
+    $unset: { generationError: "" },
+  };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await StudyPackage.updateOne({ _id: id }, update);
+      return;
+    } catch (writeErr) {
+      console.error(`[pipeline:${id}] Could not write "waiting_for_ai" status (attempt ${attempt}/3):`, writeErr);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 1000 * attempt));
+    }
+  }
+  // Even this write failing 3x in a row would otherwise leave the package
+  // silently stuck on its previous status forever — fall back to the
+  // already-hardened markFailed path rather than inventing a second retry
+  // loop for the same problem.
+  console.error(`[pipeline:${id}] Giving up on marking "waiting_for_ai" after 3 attempts — falling back to markFailed so the job isn't stuck silently.`);
+  await markFailed(id, err, "Could not process these files.");
 }
 
 // --- Background generation jobs ------------------------------------------
@@ -297,6 +372,13 @@ async function markFailed(id, err, fallback) {
 // telling it to follow the new one — a real bug (packages 404ing right
 // after upload whenever the same content was uploaded twice), not a
 // deliberate design choice.
+//
+// Returns `structuredLecture` (the built/found document, or null on a dedup
+// clone — nothing left to generate) so the caller can feed its detected
+// chapter/section boundaries into chunked generation instead of discarding
+// them right after they're built (see STUDY_NOTES_REDESIGN_SPEC.md §1 —
+// this used to be the exact gap: a real, working structure detector whose
+// output was never read back for generation).
 async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fileBuffer, isSingleFile }) {
   const contentHash = hashCleanedText(cleanedText);
   const existing = await findDuplicateStructuredLecture({ owner: ownerId, contentHash });
@@ -306,7 +388,7 @@ async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fil
       logStage(id, "Duplicate content detected — reusing existing study package instead of regenerating");
       await updatePackageWithClonedContent({ id, original: clonable });
       recordActivity(ownerId, "packagesGenerated");
-      return { cloned: true };
+      return { cloned: true, structuredLecture: null };
     }
   }
 
@@ -314,7 +396,7 @@ async function dedupOrBuildStructure(id, ownerId, { cleanedText, sourceType, fil
   const structured = await buildStructuredLecture({ owner: ownerId, cleanedText, sourceType, fileBuffer, isSingleFile });
   await StudyPackage.updateOne({ _id: id }, { structuredLectureId: structured._id });
   logStage(id, `Structure detected (${structured.detectionMethod}${structured.detectionFallback ? ", fallback" : ""}): ${structured.chapters.length} chapter(s)`);
-  return { cloned: false };
+  return { cloned: false, structuredLecture: structured };
 }
 
 async function runTranscriptGeneration(id, ownerId, { video_title, subject, difficulty, transcript }) {
@@ -437,6 +519,7 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
     isSingleFile: extracted.length === 1,
   });
   if (dedup.cloned) return;
+  const structuredLecture = dedup.structuredLecture;
 
   const titleFromFile = extracted.length === 1 ? extracted[0].filename.replace(/\.[^.]+$/, "") : undefined;
   const resolvedTitle = video_title || titleFromFile;
@@ -513,7 +596,8 @@ async function generateFromExtractedSources(id, ownerId, { extracted, video_titl
       { ownerId, packageId: id },
       imageManifest,
       onSourceDone,
-      existingCheckpoints
+      existingCheckpoints,
+      structuredLecture
     );
   }
   attachImageData(pkg, imageManifest);
@@ -576,6 +660,10 @@ async function runFilesGeneration(id, ownerId, { files, video_title, subject, di
 
     await generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty });
   } catch (err) {
+    if (err.waitingForAi) {
+      await markWaitingForAi(id, err);
+      return;
+    }
     console.error("Background multi-file generation failed:", err);
     await markFailed(id, err, "Could not process these files.");
   }
@@ -609,6 +697,10 @@ export async function runFilesRetry(id, ownerId, { sources, video_title, subject
     }
     await generateFromExtractedSources(id, ownerId, { extracted, video_title, subject, difficulty: "auto" }, existingCheckpoints);
   } catch (err) {
+    if (err.waitingForAi) {
+      await markWaitingForAi(id, err);
+      return;
+    }
     console.error("Background file-retry generation failed:", err);
     await markFailed(id, err, "Could not process these files.");
   }
@@ -631,10 +723,26 @@ const ASSESSMENT_RESULT_FIELDS = [
   "recommended_next_steps",
 ];
 
-async function runAssessmentGeneration(id, ownerId) {
+// Exported so services/reconcileJobs.js can re-enqueue this exact function
+// for a package stranded with assessmentStatus:"generating" after a
+// restart (PRODUCTION_AUDIT.md BUG-01) — the same "reuse the real job
+// function, don't reimplement a resume path" pattern runFilesRetry already
+// follows for the main generation pipeline.
+export async function runAssessmentGeneration(id, ownerId) {
   try {
     const doc = await StudyPackage.findById(id).select("+raw_transcript");
     if (!doc) return; // deleted mid-flight — nothing to do
+    if (!ASSESSMENT_GENERATION_ENABLED) {
+      // Covers reconcileJobs.js re-enqueuing a package that was already
+      // "generating" from before this flag was turned off (server
+      // restart/redeploy) — without this, a stranded pre-flag job would
+      // still make a real AI call once resumed.
+      await StudyPackage.updateOne(
+        { _id: id },
+        { assessmentStatus: "failed", assessmentError: ASSESSMENT_DISABLED_MESSAGE, $unset: { assessmentStartedAt: "" } }
+      );
+      return;
+    }
     const result = await generateAssessmentForPackage(
       {
         summary: doc.summary,
@@ -645,7 +753,7 @@ async function runAssessmentGeneration(id, ownerId) {
       },
       { ownerId, packageId: id }
     );
-    const update = { assessmentStatus: "completed", $unset: { assessmentError: "" } };
+    const update = { assessmentStatus: "completed", $unset: { assessmentError: "", assessmentStartedAt: "" } };
     for (const field of ASSESSMENT_RESULT_FIELDS) update[field] = result[field];
     await StudyPackage.updateOne({ _id: id }, update);
     recordActivity(ownerId, "packagesGenerated");
@@ -653,7 +761,11 @@ async function runAssessmentGeneration(id, ownerId) {
     console.error("Background assessment generation failed:", err);
     await StudyPackage.updateOne(
       { _id: id },
-      { assessmentStatus: "failed", assessmentError: err.userFacing ? err.message : "Could not generate the quiz/flashcards/practice tasks. Please try again." }
+      {
+        assessmentStatus: "failed",
+        assessmentError: err.userFacing ? err.message : "Could not generate the quiz/flashcards/practice tasks. Please try again.",
+        $unset: { assessmentStartedAt: "" },
+      }
     );
   }
 }
@@ -1018,6 +1130,7 @@ router.post("/:id/regenerate", async (req, res) => {
     if (!doc.raw_transcript) {
       return res.status(400).json({ error: "Original transcript is unavailable for regeneration." });
     }
+    await assertAiActionAllowed(req.userId, req.user.plan);
 
     const { key, value } = await regenerateSectionCore(
       {
@@ -1053,8 +1166,34 @@ router.post("/:id/generate-assessment", async (req, res) => {
     if (doc.status !== "completed") {
       return res.status(409).json({ error: "This study package is still generating." });
     }
+    if (!ASSESSMENT_GENERATION_ENABLED && doc.assessmentStatus !== "completed") {
+      // No AI call, no quota consumed, no job enqueued — reuses the
+      // existing "failed" UI state (retry button + message) so the client
+      // needs zero changes to show this cleanly.
+      doc.assessmentStatus = "failed";
+      doc.assessmentError = ASSESSMENT_DISABLED_MESSAGE;
+      doc.assessmentStartedAt = undefined;
+      await doc.save();
+      return res.status(200).json({ assessmentStatus: "failed", assessmentError: ASSESSMENT_DISABLED_MESSAGE });
+    }
     if (doc.assessmentStatus === "generating") {
-      return res.status(202).json({ assessmentStatus: "generating" }); // already in flight — not an error, just idempotent
+      // A genuinely in-flight job is never older than a couple of minutes
+      // (CALL_TIMEOUT_MS.assessment=120s + a few retries/recovery attempts,
+      // callAi.js) — ASSESSMENT_STALE_MS is a generous multiple of that. If
+      // it's been longer, the job that would have cleared this status is
+      // gone (server restart dropped the in-process queue entry — see
+      // PRODUCTION_AUDIT.md BUG-01) and this "idempotent, already in
+      // flight" guard would otherwise swallow every future retry forever.
+      // Boot-time reconciliation (reconcileJobs.js) already re-enqueues a
+      // stranded job automatically; this is the belt-and-suspenders path
+      // for the (much rarer) case where nothing has restarted but the job
+      // was still somehow lost.
+      const startedAt = doc.assessmentStartedAt ? doc.assessmentStartedAt.getTime() : 0;
+      const isStale = !startedAt || Date.now() - startedAt > ASSESSMENT_STALE_MS;
+      if (!isStale) {
+        return res.status(202).json({ assessmentStatus: "generating" }); // already in flight — not an error, just idempotent
+      }
+      console.warn(`Assessment for package ${doc._id} was stuck "generating" since ${doc.assessmentStartedAt?.toISOString() || "unknown"} — treating as stranded and re-triggering.`);
     }
     if (doc.assessmentStatus === "completed") {
       return res.status(409).json({ error: "The quiz/flashcards/practice tasks have already been generated for this package." });
@@ -1062,8 +1201,10 @@ router.post("/:id/generate-assessment", async (req, res) => {
     if (!doc.summary?.length) {
       return res.status(400).json({ error: "This package has no summary content to generate the assessment from yet." });
     }
+    await assertAiActionAllowed(req.userId, req.user.plan);
 
     doc.assessmentStatus = "generating";
+    doc.assessmentStartedAt = new Date();
     await doc.save();
 
     enqueue(() => runAssessmentGeneration(doc._id, req.userId), {
@@ -1090,6 +1231,16 @@ router.post("/:id/explain", async (req, res) => {
 
     const doc = await StudyPackage.findOne({ _id: req.params.id, owner: req.userId }).lean();
     if (!doc) return res.status(404).json({ error: "Study package not found." });
+    // AI_PIPELINE_AUDIT.md P1-1 — "chat"/explain is phase-gated off
+    // alongside assessment (same env var, same reasoning: no AI spend on
+    // secondary features this phase). Checked after the ownership-scoped
+    // lookup (not before) so a non-owner still gets an indistinguishable
+    // 404, never a 503 that would leak "this id exists" — see
+    // ownershipScoping.test.js.
+    if (!ASSESSMENT_GENERATION_ENABLED) {
+      return res.status(503).json({ error: EXPLAIN_DISABLED_MESSAGE });
+    }
+    await assertAiActionAllowed(req.userId, req.user.plan);
 
     const result = await explainConcept(doc, { term, definition, action, compareWith });
     res.json({ result });

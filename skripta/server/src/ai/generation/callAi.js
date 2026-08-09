@@ -6,10 +6,12 @@
 // through the AIProvider abstraction (never a concrete provider directly),
 // and the per-call-type output ceilings/timeouts every caller needs.
 
-import { getProvider } from "../provider/index.js";
-import { acquireRateLimitSlot } from "../rateLimiter.js";
+import { getProvider, getFallbackProvider, getProviderName } from "../provider/index.js";
 import { estimateTokensFromChars } from "../provider/openrouter.js";
 import { hashPrompt, getCachedResponse, saveCachedResponse } from "../pipeline/responseCache.js";
+import { normalizeChatRequest } from "../pipeline/requestNormalizer.js";
+import { isInCooldown, getCooldown, activateCooldown } from "../quotaCooldown.js";
+import { assertGlobalBudget, recordGlobalCall } from "../globalBudget.js";
 
 // Per-call-type output ceilings and timeouts. Without an explicit maxTokens,
 // a large package (many quiz/flashcard items, full worked solutions) has no
@@ -104,16 +106,46 @@ function estimateTokens(messages, systemText) {
   return textTokens + imageTokens;
 }
 
+// Builds the same quotaExhausted-shaped error whether it came from a real
+// provider response or from this module short-circuiting a call that would
+// have been pointless — every downstream consumer (chunkedGeneration.js's
+// abortState, routes/packages.js's markWaitingForAi, generationCheckpoints)
+// already keys off `err.quotaExhausted`/`err.waitingForAi`, so a
+// cooldown-blocked call is indistinguishable from a real one to them, with
+// zero changes needed on that side.
+function cooldownError(providerName, cooldown) {
+  const err = new Error(`AI quota temporarily exhausted (${providerName}). Please try again later.`);
+  err.quotaExhausted = true;
+  err.permanent = true;
+  err.userFacing = true;
+  err.waitingForAi = true;
+  err.failureCategory = "quota_exhausted";
+  err.retryAfterMs = Math.max(0, cooldown.until - Date.now());
+  err.model = cooldown.model;
+  err.fromCooldown = true; // diagnostic: "we already knew", not "the provider just told us"
+  return err;
+}
+
 export async function callAi({ system, messages, maxTokens, timeoutMs, label, json }) {
   const provider = getProvider();
+  const providerName = getProviderName();
   const model = provider.getModel();
 
-  // Content-addressed cache check, before the rate limiter and before any
-  // network call — see pipeline/responseCache.js for why this is safely
-  // cross-user (no owner/package in the key at all). A cache hit costs zero
-  // rate-limit budget and zero tokens, so it deliberately skips
-  // acquireRateLimitSlot entirely rather than "winning" a slot for free.
-  const promptHash = hashPrompt({ model, system, messages, json });
+  // Every request is validated/cleaned here BEFORE it's hashed for the
+  // cache or sent anywhere — a caller-side bug (an empty messages array, a
+  // corrupted extracted image, a missing maxTokens) becomes a clear,
+  // immediate, internal error instead of an opaque "malformed request" from
+  // the provider three network hops later. See requestNormalizer.js.
+  const normalized = normalizeChatRequest({ system, messages, maxTokens, responseFormat: json ? "json" : undefined, label });
+
+  // Content-addressed cache check, before the cooldown/budget gates and
+  // before any network call — see pipeline/responseCache.js for why this is
+  // safely cross-user (no owner/package in the key at all). A cache hit
+  // costs zero rate-limit/budget cost and works even DURING a cooldown
+  // (it's not a real request), so it deliberately runs first. Hashes the
+  // NORMALIZED request (not the raw input) so the cache key always reflects
+  // what would actually be sent.
+  const promptHash = hashPrompt({ model, system: normalized.system, messages: normalized.messages, json: normalized.responseFormat === "json" });
   const cached = await getCachedResponse(promptHash).catch((err) => {
     console.warn(`[pipeline] Cache lookup failed for ${label}, proceeding without it: ${err.message}`);
     return null;
@@ -123,25 +155,88 @@ export async function callAi({ system, messages, maxTokens, timeoutMs, label, js
     return { text: cached.text, finishReason: "stop", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, model: cached.model, provider: "cache", durationMs: 0, cacheHit: true };
   }
 
-  const payloadChars = JSON.stringify(messages).length;
-  const estimatedInputTokens = estimateTokens(messages, system);
+  // AI_PIPELINE_AUDIT.md P0-2 — checked BEFORE any network call. If the
+  // active provider already reported genuine quota exhaustion (this call or
+  // any other, anywhere in the process) within the cooldown window, stop
+  // here instead of re-discovering the same exhaustion with a wasted real
+  // HTTP request. This is what makes "chunk 1 → quota error, chunk 2 →
+  // quota error, chunk 3 → quota error..." impossible — the FIRST failure
+  // protects every call after it, immediately, process-wide.
+  const activeCooldown = getCooldown(providerName);
+  if (activeCooldown) {
+    console.warn(`[pipeline] ${label}: "${providerName}" is in a quota cooldown (${Math.round((activeCooldown.until - Date.now()) / 1000)}s remaining) — skipping the request entirely.`);
+    throw cooldownError(providerName, activeCooldown);
+  }
+
+  // AI_PIPELINE_AUDIT.md P0-4/P0-7 — the shared, whole-application daily
+  // call budget. Independent of any single user's own limit
+  // (services/aiQuota.js) or the provider's own quota — this protects the
+  // PROJECT's key from the aggregate of every user (or a dev session)
+  // combined. Throws (no HTTP call made) once exhausted; see
+  // ai/globalBudget.js.
+  assertGlobalBudget(label);
+
+  const payloadChars = JSON.stringify(normalized.messages).length;
+  const estimatedInputTokens = estimateTokens(normalized.messages, normalized.system);
+  const estimatedTokens = estimatedInputTokens + normalized.maxTokens;
   console.log(
-    `[pipeline] Building prompt: ${label} (${system ? system.length : 0} system chars, ${payloadChars} content chars, ~${estimatedInputTokens} est. input tokens)`
+    `[pipeline] Building prompt: ${label} (${normalized.system ? normalized.system.length : 0} system chars, ${payloadChars} content chars, ~${estimatedInputTokens} est. input tokens)`
   );
 
-  // Blocks here (potentially for seconds) until the process-wide rate
-  // limiter has RPM/TPM budget for this call — see rateLimiter.js for why
-  // per-generation concurrency caps alone aren't enough.
-  await acquireRateLimitSlot(estimatedInputTokens + maxTokens, label);
+  // AI_PIPELINE_AUDIT.md P0-1 — acquireRateLimitSlot is deliberately NOT
+  // called here anymore. It used to be called exactly once, right here,
+  // before provider.chatComplete() — but every retry attempt and every
+  // same-provider model-fallback attempt happens BELOW that single call,
+  // firing real HTTP requests the limiter never knew about (up to ~8x
+  // undercount for a sustained transient-error storm). The slot is now
+  // acquired inside provider/openrouter.js's withRetry, immediately before
+  // EVERY real HTTP attempt (shared by gemini.js) — so this function is
+  // charged nothing directly; `estimatedTokens` is threaded through
+  // callOpts so each of those per-attempt acquisitions uses the same
+  // pre-computed estimate instead of recomputing it.
+  recordGlobalCall();
+  const callOpts = { system: normalized.system, messages: normalized.messages, maxTokens: normalized.maxTokens, timeoutMs, label, responseFormat: normalized.responseFormat, estimatedTokens };
 
-  const response = await provider.chatComplete({
-    system,
-    messages,
-    maxTokens,
-    timeoutMs,
-    label,
-    responseFormat: json ? "json" : undefined,
-  });
+  let response;
+  try {
+    response = await provider.chatComplete(callOpts);
+  } catch (err) {
+    if (!err.quotaExhausted) throw err;
+    // Activate the cooldown for the provider that just proved it's
+    // exhausted — every OTHER pending/future call to THIS provider
+    // (sibling chunks already past their own cooldown check, a different
+    // user's explain, the very next upload) sees it immediately from here
+    // on, without each one having to independently rediscover it.
+    activateCooldown(providerName, { retryAfterMs: err.retryAfterMs, model: err.model });
+
+    // Cross-provider fallback — the LAST resort tier, tried only when the
+    // active provider is confirmed exhausted. A quota/credit limit is
+    // normally scoped to one provider account; a genuinely different
+    // provider (separate API key, separate billing) is a real, separate
+    // resource pool — unlike same-provider model fallback (removed on
+    // quota, see gemini.js/openrouter.js), this is worth one try. Skips
+    // entirely (no wasted call) if the fallback provider is unconfigured OR
+    // already in its own cooldown.
+    const fallbackProvider = getFallbackProvider();
+    if (!fallbackProvider) throw err; // no second provider configured -> quotaExhausted propagates as-is, which is what tells the pipeline to pause into "waiting_for_ai" instead of failing
+    const fallbackCooldown = getCooldown(fallbackProvider.name);
+    if (fallbackCooldown) {
+      console.warn(`[pipeline] ${label}: fallback provider "${fallbackProvider.name}" is also in cooldown — not attempting it.`);
+      throw err;
+    }
+    console.warn(`[pipeline] ${label}: primary provider's quota is exhausted — trying secondary provider "${fallbackProvider.name}".`);
+    recordGlobalCall();
+    try {
+      response = await fallbackProvider.chatComplete(callOpts);
+    } catch (fallbackErr) {
+      if (fallbackErr.quotaExhausted) {
+        activateCooldown(fallbackProvider.name, { retryAfterMs: fallbackErr.retryAfterMs, model: fallbackErr.model });
+      }
+      fallbackErr.primaryProviderQuotaExhausted = true;
+      fallbackErr.attemptedFallbackProvider = fallbackProvider.name;
+      throw fallbackErr;
+    }
+  }
 
   // Never cache a truncated ("length") or blocked ("content_filter")
   // response — see responseCache.js's saveCachedResponse comment on why

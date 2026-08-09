@@ -359,7 +359,7 @@ h1, h2, h3, h4 {
    line-to-line than a page that's merely well-used; multi-column material
    (concept cards, notes grids) is what actually benefits from the extra
    width, not a single running paragraph. */
-.rich-content-block { overflow-wrap: anywhere; max-width: 75ch; }
+.rich-content-block { overflow-wrap: anywhere; max-width: 124ch; }
 .rich-content-block :where(p) { margin: 0 0 1em; line-height: 1.75; }
 .rich-content-block :where(p:last-child) { margin-bottom: 0; }
 .rich-content-block :where(strong) { font-weight: 700; color: var(--color-primary); }
@@ -375,6 +375,37 @@ h1, h2, h3, h4 {
   border-radius: 5px;
 }
 .dark .rich-content-block :where(code) { background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
+
+/* Plain typographic chapter sub-fields (easy_explanation/advanced_explanation/
+   real_world_analogy — see STUDY_NOTES_REDESIGN_SPEC.md §5) — deliberately
+   NOT a colored InfoCard box like the callout system: hierarchy comes from
+   the small-caps label + spacing alone. Callouts stay reserved for
+   common_mistakes/memory_trick/exam_tip, the fields that are genuinely
+   alert-worthy rather than just "more explanation." */
+.chapter-subfield { margin-bottom: 1.1em; }
+.chapter-subfield .subfield-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-neutral-400);
+  margin-bottom: 0.3em;
+}
+.dark .chapter-subfield .subfield-label { color: var(--color-neutral-500); }
+
+/* Neutral formula box — a formula is reference material to consult, not an
+   editorial aside, so it gets a plain border instead of one more competing
+   InfoCard hue (formulas previously shared the "definition" blue with
+   advanced_explanation, adding to the color-per-field problem). */
+.formula-card {
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-card);
+  padding: 1rem 1.25rem;
+}
+.dark .formula-card { border-color: var(--color-border-dark); background: color-mix(in srgb, white 2%, transparent); }
+.formula-card .formula-card-name { font-size: 0.8rem; font-weight: 700; color: var(--color-neutral-500); }
+.dark .formula-card .formula-card-name { color: var(--color-neutral-400); }
 .rich-content-block .rich-heading {
   font-family: var(--font-display);
   font-weight: 700;
@@ -384,8 +415,32 @@ h1, h2, h3, h4 {
   color: inherit;
 }
 .rich-content-block .rich-heading:first-child { margin-top: 0; }
-.rich-content-block h5.rich-heading { font-size: 1.15em; }
-.rich-content-block h6.rich-heading { font-size: 1.02em; }
+/* Sub-heading hierarchy inside a chapter must actually READ as hierarchy —
+   the previous 1.15em/1.02em sizing left a "###" sub-subheading nearly
+   indistinguishable from body text, flattening the structure the generation
+   prompt asks for. h4 (a rare bare "#") is the chapter-internal top level,
+   h5 ("##") a clear section, h6 ("###") a still-distinct sub-section. */
+.rich-content-block h4.rich-heading { font-size: 1.45em; }
+.rich-content-block h5.rich-heading { font-size: 1.28em; }
+.rich-content-block h6.rich-heading {
+  font-size: 1.08em;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--color-neutral-500);
+}
+.dark .rich-content-block h6.rich-heading { color: var(--color-neutral-400); }
+
+/* Blockquote asides (> ...) — a restrained left-accent bar, muted italic
+   text, matching the Notion/GitBook editorial voice the callouts already use
+   rather than a heavy quote block. */
+.rich-content-block :where(blockquote.rich-quote) {
+  margin: 0.9em 0;
+  padding: 0.15em 0 0.15em 1em;
+  border-left: 3px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+  color: var(--color-neutral-600);
+  font-style: italic;
+}
+.dark .rich-content-block :where(blockquote.rich-quote) { color: var(--color-neutral-300); }
 
 /* Soft academic text highlighting — ==text== in generated content (see
    useMarkdown.js's renderInline). Deliberately low-saturation, rounded,
@@ -400,7 +455,7 @@ mark.hl {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 28%, transparent); }
+.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 28%, transparent); color: var(--color-ink-dark); }
 
 /* Shared form field style (auth pages, settings, upload) */
 .input-field {

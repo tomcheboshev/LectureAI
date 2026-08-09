@@ -104,6 +104,49 @@ describe("buildStructuredLecture", () => {
     );
   });
 
+  it("gives a section with a null title (body text before the document's first detected heading) a fallback chapter title instead of failing to save", async () => {
+    // Reproduces a real production crash: sectionsFromPdfTextItems (and
+    // sectionsFromPptxAst) legitimately emit title:null for a section that
+    // has body text but no detected heading before it (a PDF's opening
+    // paragraph before its first real heading; a PPTX slide with body text
+    // but no title placeholder) — ChapterSchema.title is required:true, so
+    // passing that null straight through made the whole upload fail with
+    // "StructuredLecture validation failed: chapters.0.title: Path `title`
+    // is required." SectionSchema.title (one level down) is deliberately
+    // NOT required and must stay the section's real (null) title — only the
+    // chapter-level field needs the fallback.
+    extractPdfStructure.mockResolvedValue([
+      { title: null, order: 0, text: "Intro paragraph before any heading." },
+      { title: "Formal Definition", order: 1, text: "An NFA is a 5-tuple..." },
+    ]);
+
+    const doc = await buildStructuredLecture({
+      owner: "u1",
+      cleanedText: "Intro paragraph before any heading. An NFA is a 5-tuple...",
+      sourceType: "pdf",
+      fileBuffer: Buffer.from("x"),
+      isSingleFile: true,
+    });
+
+    expect(StructuredLecture.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chapters: [
+          {
+            title: "Untitled section",
+            order: 0,
+            sections: [{ title: null, order: 0, blocks: [{ type: "prose", text: "Intro paragraph before any heading." }] }],
+          },
+          {
+            title: "Formal Definition",
+            order: 1,
+            sections: [{ title: "Formal Definition", order: 0, blocks: [{ type: "prose", text: "An NFA is a 5-tuple..." }] }],
+          },
+        ],
+      })
+    );
+    expect(doc._id).toBe("sl1");
+  });
+
   it("falls back to a single unstructured block when the layout extractor finds no usable headings", async () => {
     extractDocxStructure.mockResolvedValue(null);
 

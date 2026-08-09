@@ -24,7 +24,7 @@ const StudyPackageSchema = new Schema(
     // frontend polls GET /:id/status while this progresses.
     status: {
       type: String,
-      enum: ["queued", "extracting", "generating", "saving", "completed", "failed"],
+      enum: ["queued", "extracting", "generating", "saving", "waiting_for_ai", "completed", "failed"],
       default: "completed", // legacy/synchronous creation paths default to already-done
       index: true,
     },
@@ -35,6 +35,22 @@ const StudyPackageSchema = new Schema(
     // per-document breakdown to report.
     progressDetail: String,
     generationError: String,
+
+    // Set only while status is "waiting_for_ai" — every configured AI
+    // provider/model (see errorClassification.js's isModelIncompatible and
+    // ai/provider/index.js's getFallbackProvider) is currently quota-
+    // exhausted, but generationCheckpoints already saved below means this is
+    // recoverable, not a failure: services/recoverySweep.js resumes it
+    // automatically once quota is expected to have reset (respecting
+    // retryAfterMs when the provider supplied one). Cleared ($unset) the
+    // moment generation resumes. See ai/generation/chunkedGeneration.js for
+    // where this gets populated.
+    waitingForAi: {
+      since: Date,
+      retryAfterMs: Number,
+      failureCategory: String,
+      model: String,
+    },
 
     // UX_AI_OPTIMIZATION_PLAN.md Section 7 — quiz/flashcards/practice
     // tasks/true-false are no longer generated at upload time. `status`
@@ -54,6 +70,39 @@ const StudyPackageSchema = new Schema(
       default: "completed",
     },
     assessmentError: String,
+    // Set the moment assessmentStatus flips to "generating", cleared
+    // ($unset) the moment it settles (completed or failed) — PRODUCTION_AUDIT.md
+    // BUG-01: without this, a server restart mid-generation leaves
+    // assessmentStatus stuck at "generating" forever (the in-process job that
+    // would have cleared it is gone) with no way to tell "still genuinely in
+    // flight" from "orphaned by a crash". services/reconcileJobs.js uses this
+    // at boot to re-enqueue anything stranded; the route itself uses it as a
+    // staleness guard so a re-POST isn't silently swallowed by the
+    // now-meaningless "already generating" idempotency check either.
+    assessmentStartedAt: { type: Date, default: null },
+
+    // Mirrors assessmentStatus's "separate status track" pattern, for the
+    // teaching-synthesis call specifically (ai/generation/chunkedGeneration.js's
+    // generateTeachingSynthesis — study_notes/core_concepts/study_scaffolding/
+    // etc., NOT the chapters themselves, which come from the already-
+    // checkpointed per-source chunk calls and are unaffected either way). A
+    // package whose chapters all generated successfully but whose final
+    // synthesis call hit a transient failure (most commonly AI quota
+    // exhaustion) used to have the WHOLE package marked "failed", discarding
+    // every already-billed chapter. Now it saves as "completed" with
+    // study_notes/core_concepts left at their safe empty default (same
+    // soft-recovery behavior packageValidator.js already gives any other
+    // non-critical section) and this set to "degraded" — services/
+    // recoverySweep.js retries just the synthesis call in the background
+    // (reusing generateStudyPackageChunked, which skips every already-
+    // checkpointed source and goes straight to re-attempting synthesis) until
+    // it succeeds, at which point this reverts to "completed" automatically.
+    teachingSynthesisStatus: {
+      type: String,
+      enum: ["completed", "degraded"],
+      default: "completed",
+    },
+    teachingSynthesisError: String,
 
     // Set once structure detection (Tasks 4-9) has run for this package's
     // input — null for packages created before this sub-project existed, or
@@ -129,6 +178,21 @@ const StudyPackageSchema = new Schema(
       ],
       default: undefined,
     },
+
+    // PRODUCTION_AUDIT.md BUG-04: services/recoverySweep.js atomically sets
+    // this (a conditional updateOne, only proceeding if modifiedCount===1)
+    // BEFORE enqueueing a background-recovery job for a `completed` package
+    // with a pending checkpoint or a degraded teaching synthesis — without
+    // it, a package can sit queued (behind other work) for a while before
+    // its job actually runs, and a second sweep tick in the meantime would
+    // re-select and re-enqueue the SAME package, causing duplicate
+    // generation and double AI billing. Cleared ($unset) the moment the job
+    // settles (success or failure) so the next sweep tick can retry a
+    // still-pending package normally; also self-expires after a generous
+    // multiple of the sweep interval (see recoverySweep.js's CLAIM_STALE_MS)
+    // as a safety net against a claim never being cleared at all (e.g. the
+    // process crashing mid-job).
+    recoveryClaimedAt: { type: Date, default: null },
 
     // Present when generated from one or more uploaded files (multi-file
     // upload); each entry is one source document, in upload order.

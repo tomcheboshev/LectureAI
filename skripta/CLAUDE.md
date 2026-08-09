@@ -56,7 +56,7 @@ README on this point.
 | File parsing | `pdf-parse`/`pdfjs-dist`, `mammoth` (DOCX), `officeparser` (PPTX), `youtube-transcript` |
 | Image processing | `sharp` |
 | Storage | None (object storage) — uploads are processed in memory; only avatars persist to local disk (see ADR-0002) |
-| Deployment | Not configured — no Dockerfile/CI/IaC in the repo; manual "build client, serve `dist/`, point at API origin" only |
+| Deployment | `server/Dockerfile`, `client/Dockerfile` + nginx, `docker-compose.yml` (local/staging parity, not a production manifest), GitHub Actions CI (`.github/workflows/ci.yml` — secret scan + tests + client build). **Hard constraint: exactly one `server/` instance** — see [`DEPLOYMENT.md`](DEPLOYMENT.md) before deploying. No production IaC/k8s manifests exist yet. |
 | State/data caching | None beyond Pinia store state — no client-side query cache, no server-side response cache |
 
 ## Project Structure

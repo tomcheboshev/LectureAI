@@ -16,6 +16,7 @@ export function respondError(res, err, fallbackMessage, fallbackStatus = 500) {
     body.reason = err.reason;
     if (err.limit !== undefined) body.limit = err.limit;
     if (err.plan) body.plan = err.plan;
+    if (err.resetAt) body.resetAt = err.resetAt;
   }
 
   res.status(status).json(body);

@@ -33,24 +33,45 @@ import { formatAiContent } from "./outputFormatter.js";
 // the actual case this function exists for — still falls through to the
 // second alternative and gets doubled.
 // \t/\n/\r/\b/\f are each simultaneously (a) a valid single-char JSON escape
-// AND (b) the first letter of extremely common LaTeX macros (\times, \to,
-// \tan, \nabla, \newcommand, \begin, \bar, \frac, \forall, \rightarrow) —
-// found via this file's own test suite discovering that the original regex
-// (which unconditionally trusted any \[bfnrt] as "already a valid escape")
-// let these specific macros through untouched, and JSON.parse then silently
-// consumed e.g. "\t" as a real tab character, corrupting "\times" into a
-// literal TAB followed by "imes" with no parse error — the exact silent
-// corruption this whole file exists to prevent (see validateFormula's own
-// rejection of raw control characters for the downstream symptom). A
-// genuine, intentional tab/newline/etc. is never immediately followed by
-// another letter continuing a word — this content is either LaTeX or plain
-// description text, never a literal control character mid-word — so that's
-// the signal used to tell the two apart: \[bfnrt] followed by another
-// letter is treated as an under-escaped macro and doubled; \[bfnrt] NOT
-// followed by a letter (whitespace, punctuation, digit, end-of-string) is
-// trusted as a real intentional escape and left alone.
+// AND (b) the first letter of common LaTeX macros (\times, \to, \tan,
+// \nabla, \newcommand, \begin, \bar, \frac, \forall, \rightarrow). An
+// earlier version of this function tried to tell the two apart with "is the
+// next character a letter at all" — but that is true of ordinary prose and
+// code just as often as of LaTeX: a genuine \n paragraph break is
+// routinely followed by the capital letter starting the next sentence
+// ("...(squares).\nDirected edges..."), and a genuine \n before a code line
+// is routinely followed by a lowercase identifier ("...{\npthread_mutex_
+// lock(...)"). Doubling the backslash in those ordinary cases corrupted a
+// real newline into the literal two-character text "\n" showing up
+// verbatim in rendered output — reported by a real user against real
+// generated content (garbled prose, an entire paragraph swallowed into one
+// giant uppercase heading, mangled C code, a broken Mermaid block) — which
+// is what this comment's replacement heuristic exists to fix.
+// LaTeX macro names are a small, known, enumerable set, so instead of
+// guessing from "any following letter", check whether what follows actually
+// *spells* one of the specific macros that start with that escape letter
+// (LATEX_MACRO_CONTINUATIONS below). Only that is treated as an
+// under-escaped macro and doubled; anything else — including ordinary prose
+// or code immediately after the escape letter — is trusted as the genuine,
+// already-valid control-character escape it looks like.
+const LATEX_MACRO_CONTINUATIONS = {
+  b: ["ar", "eta", "egin", "igcup", "igcap", "inom", "ullet"],
+  f: ["rac", "orall", "lat"],
+  n: ["abla", "eq", "ewcommand", "ewline", "otin", "cong", "less", "gtr"],
+  r: ["ightarrow", "ho", "angle"],
+  t: ["imes", "o", "an", "au", "heta", "op", "riangle", "ilde"],
+};
+
 export function fixInvalidJsonEscapes(text) {
-  return text.replace(/\\(?:["\\/]|u[0-9a-fA-F]{4}|[bfnrt](?![a-zA-Z]))|\\/g, (match) => (match.length > 1 ? match : "\\\\"));
+  return text.replace(/\\(?:["\\/]|u[0-9a-fA-F]{4}|[bfnrt])|\\/g, (match, offset, str) => {
+    if (match.length === 1) return "\\\\"; // lone dangling backslash — always double.
+    const escapeLetter = match[1];
+    const continuations = LATEX_MACRO_CONTINUATIONS[escapeLetter];
+    if (!continuations) return match; // \", \\, \/, \uXXXX — always valid, keep as-is.
+    const rest = str.slice(offset + match.length);
+    const isUnderEscapedMacro = continuations.some((c) => rest.startsWith(c));
+    return isUnderEscapedMacro ? "\\\\" + escapeLetter : match;
+  });
 }
 
 // Even in JSON mode, keep this extraction pass as a safety net — a

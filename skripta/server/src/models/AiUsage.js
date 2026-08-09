@@ -32,6 +32,21 @@ const AiUsageSchema = new Schema(
     durationMs: Number,
     retryCount: { type: Number, default: 0 },
     cacheHit: { type: Boolean, default: false },
+    // A failed call is now logged too (see usageLogger.js's logAiFailure),
+    // not just successful ones — previously a quota-exhausted/malformed/
+    // timed-out call left zero trace in AiUsage at all, making "how much of
+    // our AI budget is being spent on failures, and why" unanswerable from
+    // this collection alone. failureCategory mirrors ai/errorClassification.js's
+    // classifyError() output (quota_exhausted, rate_limited, timeout, etc.);
+    // absent/undefined on a successful row.
+    success: { type: Boolean, default: true },
+    failureCategory: String,
+    // Free-text call-site label (e.g. `summarizing "file.pdf" (part 2/5)`) —
+    // the same string already passed to callAi()'s own `label` option and
+    // logged to stdout; persisting it here too means a chunk-level failure
+    // is traceable straight from the database, not just from log-grepping
+    // by timestamp.
+    label: String,
   },
   { timestamps: true }
 );

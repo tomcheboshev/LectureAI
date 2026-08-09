@@ -43,7 +43,18 @@ function extractKeywordsFallback(text) {
 // sections — this failed in practice on exactly that kind of document).
 function chaptersFromKnownSections(knownSections) {
   return knownSections.map((section) => ({
-    title: section.title,
+    // ChapterSchema.title is required — but a layout-extracted section can
+    // legitimately have no title: sectionsFromPdfTextItems emits title:null
+    // for body text appearing before the document's first detected heading
+    // (a preamble/intro paragraph), and sectionsFromPptxAst emits title:null
+    // for a slide with body text but no title placeholder. Both are honest,
+    // expected outputs of those extractors, not bugs — SectionSchema.title
+    // (one level down) is deliberately NOT required and stays the section's
+    // real (possibly null) title; only the chapter-level field, which must
+    // always be a real string, gets this fallback. Same fallback string
+    // chunking.js's groupSectionsIntoChunks already uses for the identical
+    // "no detected title" case, for consistency.
+    title: section.title || "Untitled section",
     order: section.order,
     sections: [{ title: section.title, order: 0, blocks: section.text?.trim() ? [{ type: "prose", text: section.text }] : [] }],
   }));

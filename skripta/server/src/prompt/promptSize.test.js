@@ -19,7 +19,13 @@ import {
 // once per chunk work-item, not once per generation.
 const CEILINGS = {
   teaching: 33978,
-  chunk: 18000,
+  // Raised from 18000 -> 18300 for the STUDY_NOTES_REDESIGN_SPEC.md
+  // structure-preservation instruction (chunkedGeneration.js now feeds
+  // detected "### <title>" section markers into this prompt when a
+  // StructuredLecture's layout detection succeeded, and the model needs to
+  // be told to preserve rather than reinvent them) — a deliberate, small,
+  // justified addition, not accidental bloat.
+  chunk: 18300,
   teachingSynthesis: 11000,
   assessmentSynthesis: 15700,
 };
@@ -86,5 +92,17 @@ describe("load-bearing correctness instructions survive compression", () => {
   it("the chunk prompt's code-examples rule still gates on Programming/CS material only", () => {
     const prompt = buildSummaryChunkSystemPrompt();
     expect(prompt).toContain("Programming/CS Theory");
+  });
+
+  // STUDY_NOTES_SPEC.md §21 item 3: once the renderer reliably shows
+  // headings/lists inside a chapter description (item 1, already shipped),
+  // the prompt should require at least one structural break in any long
+  // description — a chapter that's one unbroken wall of prose is a
+  // formatting failure even if the content is accurate.
+  it("TEACHING_SYSTEM_PROMPT and the chunk prompt both require a structural break in long descriptions", () => {
+    for (const prompt of [TEACHING_SYSTEM_PROMPT, buildSummaryChunkSystemPrompt()]) {
+      expect(prompt).toContain("180 words");
+      expect(prompt.toLowerCase()).toContain("structural");
+    }
   });
 });

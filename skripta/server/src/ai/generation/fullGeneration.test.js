@@ -128,6 +128,59 @@ describe("generateTeachingOnly", () => {
     expect(pkg.summary?.[0]?.topic_title).toBe("Test Topic");
   });
 
+  // A production incident: a package whose teaching content genuinely needs
+  // close to the full 9000-token ceiling was truncating identically on
+  // every retry attempt (same request, same ceiling) and failing outright,
+  // even though the response already contained a complete, valid chapter
+  // before the cut. generateTeachingHalf used to hard-fail via
+  // assertNotTruncated before ever attempting extractJson; it now tries
+  // extraction first, same as chunkedGeneration.js's generateSynthesisHalf.
+  it("salvages a 'length'-truncated response via jsonrepair instead of failing outright, in a single attempt", async () => {
+    const full = JSON.stringify(VALID_TEACHING);
+    // Cut mid-way through the last field's string value — summary and
+    // core_concepts (the fields this test actually checks) are already
+    // complete at this point in the serialized JSON.
+    const cutMarker = '"exam_focus":["focus';
+    const truncated = full.slice(0, full.indexOf(cutMarker) + cutMarker.length);
+
+    let calls = 0;
+    callAiMock.mockImplementation(async ({ label }) => {
+      if (label !== "study package generation (teaching)") throw new Error(`Unexpected label: ${label}`);
+      calls++;
+      return { text: truncated, finishReason: "length", usage: {}, model: "test-model", provider: "test", durationMs: 1 };
+    });
+
+    const pkg = await generateTeachingOnly({ video_title: "T", subject: "S", transcript: "A transcript. ".repeat(20) });
+
+    expect(calls).toBe(1); // no wasted retry — the truncated response was already usable
+    expect(pkg.summary?.[0]?.topic_title).toBe("Test Topic");
+    expect(pkg.core_concepts?.length).toBeGreaterThan(0);
+  });
+
+  it("retries a 'length'-truncated response that's too broken even for jsonrepair, tagging the failure as truncated (not invalidJson)", async () => {
+    let calls = 0;
+    let lastErrSeen;
+    callAiMock.mockImplementation(async ({ label, messages }) => {
+      if (label !== "study package generation (teaching)") throw new Error(`Unexpected label: ${label}`);
+      calls++;
+      lastErrSeen = messages[0].text;
+      // Same fixture jsonRepair.test.js confirms even jsonrepair can't
+      // recover (unlike a truncated-but-balanced-enough string, a bare "{"
+      // alone is NOT this — jsonrepair trivially closes that into "{}" and
+      // extractJson would succeed, not throw).
+      return { text: "{{{{{{{{", finishReason: "length", usage: {}, model: "test-model", provider: "test", durationMs: 1 };
+    });
+
+    await expect(generateTeachingOnly({ video_title: "T", subject: "S", transcript: "A transcript. ".repeat(20) })).rejects.toThrow();
+
+    expect(calls).toBe(2); // MAX_CHUNK_ATTEMPTS — genuinely unsalvageable, so every attempt is spent
+    // A truncated failure must NOT get the "YOUR PREVIOUS RESPONSE WAS NOT
+    // VALID JSON" correction appended — that hint is for a genuine format
+    // mistake, not "you need more room," and re-asking for the same length
+    // in different words wouldn't fix a systematic truncation anyway.
+    expect(lastErrSeen).not.toContain("YOUR PREVIOUS RESPONSE WAS NOT VALID JSON");
+  });
+
   it("does not retry a permanent failure (e.g. invalid API key)", async () => {
     let calls = 0;
     callAiMock.mockImplementation(async () => {

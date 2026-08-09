@@ -77,6 +77,21 @@ const UserSchema = new Schema(
     // direct-flip POST /api/auth/upgrade stub.
     plan: { type: String, enum: ["free", "pro", "enterprise"], default: "free", index: true },
 
+    // Rolling 24h counter for user-triggered, individually-billed AI actions
+    // (explain/regenerate/generate-assessment — see services/aiQuota.js).
+    // Deliberately separate from `AiUsage` (an append-only per-call audit
+    // log with no per-owner aggregate) — a single small counter document
+    // read/incremented under a per-user lock (utils/mutex.js) is the
+    // simplest way to enforce a budget without an aggregation query on every
+    // request. `windowStart` resets (not decays) once 24h has elapsed since
+    // it was first set — a fixed daily window, not a true sliding one; exact
+    // enough for abuse prevention without the complexity of a real sliding
+    // window.
+    aiActionUsage: {
+      count: { type: Number, default: 0 },
+      windowStart: { type: Date, default: null },
+    },
+
     // Granted only via server/scripts/grant-admin.mjs, run manually from the
     // terminal — there is no self-serve promotion endpoint anywhere in the app.
     role: { type: String, enum: ["user", "admin"], default: "user", index: true },

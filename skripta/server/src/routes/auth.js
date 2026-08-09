@@ -326,8 +326,13 @@ router.post("/reset-password", authLimiter, async (req, res) => {
   }
 });
 
+// PRODUCTION_AUDIT.md B4/P2-8 — these two rely on a 256-bit opaque token
+// being unguessable (brute force is already infeasible), but a rate limiter
+// is cheap, standard defense-in-depth and the other token-based auth routes
+// (forgot-password, reset-password) already have it — no reason for these
+// two to be the odd ones out.
 // POST /api/auth/verify-email  { token }
-router.post("/verify-email", async (req, res) => {
+router.post("/verify-email", authLimiter, async (req, res) => {
   try {
     const { token } = req.body;
     if (!token || typeof token !== "string") return res.status(400).json({ error: "Verification token is required." });
@@ -578,8 +583,9 @@ router.post("/email", requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/auth/verify-email-change  { token }
-router.post("/verify-email-change", async (req, res) => {
+// POST /api/auth/verify-email-change  { token } — see the verify-email
+// route's comment above for why this now has authLimiter too.
+router.post("/verify-email-change", authLimiter, async (req, res) => {
   try {
     const { token } = req.body;
     if (!token || typeof token !== "string") return res.status(400).json({ error: "Verification token is required." });

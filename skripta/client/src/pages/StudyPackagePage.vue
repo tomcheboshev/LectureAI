@@ -1,5 +1,5 @@
 <template>
-  <div v-if="loading" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
+  <div v-if="loading" class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <div class="skeleton h-8 w-1/2 rounded mb-3"></div>
     <div class="skeleton h-4 w-2/3 rounded mb-8"></div>
     <div class="skeleton h-64 w-full rounded-2xl"></div>
@@ -34,11 +34,11 @@
     </div>
   </div>
 
-  <div v-else-if="pkg && (pkg.status !== 'completed' || celebrating)" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
+  <div v-else-if="pkg && (pkg.status !== 'completed' || celebrating)" class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <GenerationExperience :pkg="pkg" @finished="celebrating = false" />
   </div>
 
-  <div v-else-if="pkg" class="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
+  <div v-else-if="pkg" class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
     <RouterLink to="/dashboard" class="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-primary transition mb-3">
       <ArrowLeftIcon class="w-4 h-4" /> {{ t("studyPackage.backToDashboard") }}
     </RouterLink>
@@ -103,6 +103,18 @@
       <p>{{ t("studyPackage.pendingSections", { count: pendingSectionCount }) }}</p>
     </div>
 
+    <!-- The chapters (Summary tab) always come from a different, earlier
+         step than the final teaching-synthesis call (Study Notes/Core
+         Concepts tabs) — see server/CLAUDE.md's reliability notes. A
+         synthesis failure (most commonly AI capacity) no longer discards
+         those chapters or fails the package; this says so plainly rather
+         than letting the Study Notes/Core Concepts tabs look emptily wrong,
+         and clears itself once the background recovery sweep succeeds. -->
+    <div v-if="pkg?.teachingSynthesisStatus === 'degraded'" class="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 mb-6 text-sm text-slate-700 dark:text-slate-200">
+      <ArrowPathIcon class="w-4 h-4 shrink-0 mt-0.5 text-warning animate-spin" />
+      <p>{{ t("studyPackage.teachingSynthesisDegraded") }}</p>
+    </div>
+
     <div class="flex flex-col lg:flex-row gap-6">
       <!-- Tab nav -->
       <nav class="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible lg:w-56 shrink-0 pb-1 lg:pb-0 lg:sticky lg:top-20 lg:self-start">
@@ -157,85 +169,104 @@
                   v-show="!group.title || !closedGroups.has(group.title)"
                   class="relative flex flex-col gap-6 pl-6 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200 dark:before:bg-border-dark"
                 >
+                  <!-- Restrained-academic redesign (STUDY_NOTES_REDESIGN_SPEC.md §5): the
+                       whole chapter body shares ONE reading width so the page reads as one
+                       consistent column instead of alternating narrow prose / full-bleed
+                       boxes. Only common_mistakes, memory_trick, and exam_tip stay as colored
+                       InfoCard callouts — the genuinely alert-worthy fields. key_idea/
+                       easy_explanation/advanced_explanation/real_world_analogy render as plain
+                       typographic sections (label + paragraph, no box, no extra hue) and
+                       formulas use a neutral .formula-card instead of a colored InfoCard —
+                       hierarchy through type and spacing, not through competing accent colors.
+                       Width fills the column (no max-w-[75ch] clamp) so it doesn't stop short
+                       of the available reading area on wide viewports. -->
                   <div v-for="(c, ci) in group.chapters" :key="ci" :id="`chapter-${pkg.summary.indexOf(c)}`" class="relative scroll-mt-24">
                     <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-primary ring-4 ring-primary/15"></span>
                     <p class="font-mono text-xs text-primary mb-0.5">{{ t("studyPackage.chapter.chapterNumber", { n: pkg.summary.indexOf(c) + 1 }) }}</p>
-                    <h4 class="font-display font-bold text-lg text-slate-900 dark:text-white mb-2">{{ c.topic_title }}</h4>
+                    <h4 class="font-display font-bold text-lg text-slate-900 dark:text-white mb-3">{{ c.topic_title }}</h4>
 
-                    <InfoCard v-if="c.key_idea" variant="concept" :icon="LightBulbIcon" :title="t('studyPackage.chapter.keyIdea')" class="mb-4">
-                      <p class="font-semibold" v-html="renderLatexText(c.key_idea)"></p>
-                    </InfoCard>
+                    <div>
+                      <p v-if="c.key_idea" class="text-base font-semibold text-slate-900 dark:text-white mb-4 leading-relaxed" v-html="renderLatexText(c.key_idea)"></p>
 
-                    <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-3" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
+                      <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
 
-                    <div v-if="c.easy_explanation || c.advanced_explanation" class="grid sm:grid-cols-2 gap-3 mb-4">
-                      <InfoCard v-if="c.easy_explanation" variant="info" :icon="InformationCircleIcon" :title="t('studyPackage.chapter.easyExplanation')">
-                        <p v-html="renderLatexText(c.easy_explanation)"></p>
-                      </InfoCard>
-                      <InfoCard v-if="c.advanced_explanation" variant="definition" :icon="AcademicCapIcon" :title="t('studyPackage.chapter.advancedExplanation')">
-                        <p v-html="renderLatexText(c.advanced_explanation)"></p>
-                      </InfoCard>
-                    </div>
+                      <div v-if="c.easy_explanation" class="chapter-subfield">
+                        <span class="subfield-label">{{ t("studyPackage.chapter.easyExplanation") }}</span>
+                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.easy_explanation)"></p>
+                      </div>
+                      <div v-if="c.advanced_explanation" class="chapter-subfield">
+                        <span class="subfield-label">{{ t("studyPackage.chapter.advancedExplanation") }}</span>
+                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.advanced_explanation)"></p>
+                      </div>
+                      <div v-if="c.real_world_analogy" class="chapter-subfield">
+                        <span class="subfield-label">{{ t("studyPackage.chapter.realWorldAnalogy") }}</span>
+                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.real_world_analogy)"></p>
+                      </div>
 
-                    <InfoCard v-if="c.real_world_analogy" variant="example" :icon="GlobeAltIcon" :title="t('studyPackage.chapter.realWorldAnalogy')" class="mb-4">
-                      <p v-html="renderLatexText(c.real_world_analogy)"></p>
-                    </InfoCard>
+                      <div v-if="c.formulas?.length" class="flex flex-col gap-3 mb-4">
+                        <div v-for="(f, fi) in c.formulas" :key="fi" class="formula-card">
+                          <p class="formula-card-name">{{ f.name }}</p>
+                          <div class="text-lg text-slate-900 dark:text-white my-2" v-html="renderBlockFormula(f.formula)"></div>
+                          <p class="text-sm text-slate-500 dark:text-slate-400" v-html="renderLatexText(f.variables)"></p>
+                          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.whenToUse") }}</strong> <span v-html="renderLatexText(f.when_to_use)"></span></p>
+                          <p v-if="f.example" class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(f.example)"></span></p>
+                        </div>
+                      </div>
 
-                    <div v-if="c.formulas?.length" class="flex flex-col gap-3 mb-4">
-                      <InfoCard v-for="(f, fi) in c.formulas" :key="fi" variant="definition" :icon="CalculatorIcon" :title="f.name">
-                        <div class="text-lg text-slate-900 dark:text-white my-2" v-html="renderBlockFormula(f.formula)"></div>
-                        <p class="text-sm text-slate-500 dark:text-slate-400" v-html="renderLatexText(f.variables)"></p>
-                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.whenToUse") }}</strong> <span v-html="renderLatexText(f.when_to_use)"></span></p>
-                        <p v-if="f.example" class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(f.example)"></span></p>
-                      </InfoCard>
-                    </div>
-
-                    <ul v-if="c.algorithms_or_processes?.length" class="list-decimal list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
-                      <li v-for="x in c.algorithms_or_processes" :key="x" v-html="renderLatexText(x)"></li>
-                    </ul>
-                    <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                      <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
-                    </p>
-
-                    <div v-if="c.code_examples?.length" class="mb-4">
-                      <CodeExample v-for="(ex, exi) in c.code_examples" :key="exi" :example="ex" />
-                    </div>
-
-                    <div v-if="c.examples?.length" class="flex flex-col gap-2 mb-3">
-                      <p v-for="x in c.examples" :key="x" class="text-sm text-slate-600 dark:text-slate-300 bg-primary/5 rounded-lg px-4 py-3 leading-relaxed"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(x)"></span></p>
-                    </div>
-
-                    <div v-if="c.images?.length" class="flex flex-col gap-4 mb-4">
-                      <figure v-for="(img, ii) in c.images" :key="ii" class="rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden">
-                        <img :src="img.data" :alt="img.caption" class="w-full max-h-96 object-contain bg-slate-50 dark:bg-white/5" loading="lazy" />
-                        <figcaption class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
-                          <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ img.caption }}</p>
-                          <p class="leading-relaxed" v-html="renderLatexText(img.explanation)"></p>
-                        </figcaption>
-                      </figure>
-                    </div>
-
-                    <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                      <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" /><RichContent :text="x" />
-                    </div>
-
-                    <ul class="list-disc list-inside text-base text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed mb-4">
-                      <li v-for="k in c.key_points" :key="k" v-html="renderLatexText(k)"></li>
-                    </ul>
-
-                    <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :icon="XCircleIcon" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3">
-                      <ul class="list-disc list-inside space-y-1">
-                        <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
+                      <ul v-if="c.algorithms_or_processes?.length" class="list-decimal list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
+                        <li v-for="x in c.algorithms_or_processes" :key="x" v-html="renderLatexText(x)"></li>
                       </ul>
-                    </InfoCard>
+                      <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                        <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
+                      </p>
 
-                    <InfoCard v-if="c.memory_trick" variant="tip" :icon="SparklesIcon" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
-                      <p v-html="renderLatexText(c.memory_trick)"></p>
-                    </InfoCard>
+                      <div v-if="c.code_examples?.length" class="mb-4">
+                        <CodeExample v-for="(ex, exi) in c.code_examples" :key="exi" :example="ex" />
+                      </div>
 
-                    <InfoCard v-if="c.exam_tip" variant="exam" :icon="ClipboardDocumentCheckIcon" :title="t('studyPackage.chapter.examTip')">
-                      <p v-html="renderLatexText(c.exam_tip)"></p>
-                    </InfoCard>
+                      <div v-if="c.examples?.length" class="flex flex-col gap-2 mb-3">
+                        <p v-for="x in c.examples" :key="x" class="text-sm text-slate-600 dark:text-slate-300 bg-primary/5 rounded-lg px-4 py-3 leading-relaxed"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(x)"></span></p>
+                      </div>
+
+                      <div v-if="c.images?.length" class="flex flex-col gap-4 mb-4">
+                        <figure v-for="(img, ii) in c.images" :key="ii" class="rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden">
+                          <img :src="img.data" :alt="img.caption" class="w-full max-h-96 object-contain bg-slate-50 dark:bg-white/5" loading="lazy" />
+                          <figcaption class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+                            <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ img.caption }}</p>
+                            <p class="leading-relaxed" v-html="renderLatexText(img.explanation)"></p>
+                          </figcaption>
+                        </figure>
+                      </div>
+
+                      <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                        <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" />
+                        <!-- RichContent's root is a v-for fragment (no single root element), so its
+                             rendered div(s) become direct flex items here and shrink to their content's
+                             intrinsic width by default instead of filling the row -- this wrapper (flex-1
+                             so it claims the remaining row width, min-w-0 so the overflow-x-auto Mermaid/
+                             table box inside can compute that width instead of overflowing to fit its
+                             content) is what makes a diagram actually stretch to the column's right edge. -->
+                        <div class="flex-1 min-w-0"><RichContent :text="x" /></div>
+                      </div>
+
+                      <ul class="list-disc list-inside text-base text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed mb-4">
+                        <li v-for="k in c.key_points" :key="k" v-html="renderLatexText(k)"></li>
+                      </ul>
+
+                      <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :icon="XCircleIcon" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3">
+                        <ul class="list-disc list-inside space-y-1">
+                          <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
+                        </ul>
+                      </InfoCard>
+
+                      <InfoCard v-if="c.memory_trick" variant="tip" :icon="SparklesIcon" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
+                        <p v-html="renderLatexText(c.memory_trick)"></p>
+                      </InfoCard>
+
+                      <InfoCard v-if="c.exam_tip" variant="exam" :icon="ClipboardDocumentCheckIcon" :title="t('studyPackage.chapter.examTip')">
+                        <p v-html="renderLatexText(c.exam_tip)"></p>
+                      </InfoCard>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -264,47 +295,73 @@
             </div>
           </div>
 
-          <!-- NOTES -->
-          <div v-show="tab === 'notes'" class="flex flex-col gap-5">
-            <div class="flex justify-end">
+          <!-- NOTES — deliberately framed as the REVISION view, distinct from
+               the teaching-first Summary tab (see STUDY_NOTES_SPEC.md §4.3/§21):
+               exam_focus and common_misunderstandings lead as InfoCard callouts
+               (the same component/variant language chapters already use,
+               rather than a one-off bordered box), comparisons render as an
+               actual two-column contrast instead of inline prose, and
+               processes_or_steps gets numbered step badges — the content
+               fields themselves are unchanged, only the presentation. -->
+          <div v-show="tab === 'notes'" class="flex flex-col gap-6">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h2 class="font-display font-bold text-xl text-slate-900 dark:text-white">{{ t("studyPackage.notes.revisionTitle") }}</h2>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">{{ t("studyPackage.notes.revisionSubtitle") }}</p>
+              </div>
               <RegenerateButton :package-id="pkg._id" section="study_notes" @regenerated="(d) => (pkg.study_notes = d.study_notes)" />
             </div>
             <EmptyState v-if="!hasNotesContent" :icon="DocumentTextIcon" :title="t('studyPackage.emptySection.title')" :description="t('studyPackage.emptySection.description')" />
             <template v-else>
+            <InfoCard v-if="notes.exam_focus?.length" variant="exam" :icon="FireIcon" :title="t('studyPackage.notes.examFocus')">
+              <ul class="rich-content-block list-disc list-inside text-base"><li v-for="x in notes.exam_focus" :key="x" v-html="renderLatexText(x)"></li></ul>
+            </InfoCard>
+
             <div class="grid sm:grid-cols-2 gap-5">
-              <div v-if="notes.main_ideas?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
+              <div v-if="notes.main_ideas?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-7">
                 <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.mainIdeas") }}</h3>
-                <ul class="list-disc list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="x in notes.main_ideas" :key="x" v-html="renderLatexText(x)"></li></ul>
+                <ul class="rich-content-block list-disc list-inside text-base text-slate-600 dark:text-slate-200"><li v-for="x in notes.main_ideas" :key="x" v-html="renderLatexText(x)"></li></ul>
               </div>
-              <div v-if="notes.important_details?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
+              <div v-if="notes.important_details?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-7">
                 <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.importantDetails") }}</h3>
-                <ul class="list-disc list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="x in notes.important_details" :key="x" v-html="renderLatexText(x)"></li></ul>
+                <ul class="rich-content-block list-disc list-inside text-base text-slate-600 dark:text-slate-200"><li v-for="x in notes.important_details" :key="x" v-html="renderLatexText(x)"></li></ul>
               </div>
-              <div v-if="notes.formulas_or_rules?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.formulasRules") }}</h3>
-                <ul class="list-none space-y-2.5 text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <div v-if="notes.formulas_or_rules?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-7">
+                <h3 class="font-display font-bold text-lg mb-3 flex items-center gap-2"><CalculatorIcon class="w-4 h-4 text-primary" /> {{ t("studyPackage.notes.formulasRules") }}</h3>
+                <ul class="rich-content-block list-none text-slate-600 dark:text-slate-200 font-mono text-sm">
                   <li v-for="x in notes.formulas_or_rules" :key="x" v-html="renderLatexText(x)"></li>
                 </ul>
               </div>
-              <div v-if="notes.processes_or_steps?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
+              <!-- processes_or_steps previously rendered BOTH the browser's native <ol>
+                   counter and a manual numbered circle badge with nothing suppressing
+                   the native marker, so every step showed two numbers ("1." from the
+                   list, "1" from the badge). list-none removes the native marker so the
+                   badge is the only number rendered. -->
+              <div v-if="notes.processes_or_steps?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-7">
                 <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.processesSteps") }}</h3>
-                <ol class="list-decimal list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="x in notes.processes_or_steps" :key="x" v-html="renderLatexText(x)"></li></ol>
+                <ol class="rich-content-block list-none text-base text-slate-600 dark:text-slate-200">
+                  <li v-for="(x, i) in notes.processes_or_steps" :key="x" class="flex gap-3">
+                    <span class="shrink-0 w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center mt-0.5">{{ i + 1 }}</span>
+                    <span v-html="renderLatexText(x)"></span>
+                  </li>
+                </ol>
               </div>
-              <div v-if="notes.comparisons?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6 sm:col-span-2">
+              <div v-if="notes.comparisons?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-7 sm:col-span-2">
                 <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.comparisons") }}</h3>
-                <p v-for="(c, i) in notes.comparisons" :key="i" class="text-base text-slate-600 dark:text-slate-300 mb-2 leading-relaxed">
-                  <strong class="text-slate-900 dark:text-white">{{ c.concept_a }}</strong> {{ t("studyPackage.notes.vs") }} <strong class="text-slate-900 dark:text-white">{{ c.concept_b }}</strong>: <span v-html="renderLatexText(c.difference)"></span>
-                </p>
-              </div>
-              <div v-if="notes.common_misunderstandings?.length" class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-                <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.notes.commonMistakes") }}</h3>
-                <ul class="list-disc list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed"><li v-for="x in notes.common_misunderstandings" :key="x" v-html="renderLatexText(x)"></li></ul>
+                <div class="divide-y divide-slate-100 dark:divide-white/5">
+                  <div v-for="(c, i) in notes.comparisons" :key="i" class="grid sm:grid-cols-[1fr_auto_1fr] items-center gap-3 py-3.5 first:pt-0 last:pb-0">
+                    <p class="font-display font-bold text-slate-900 dark:text-white sm:text-right">{{ c.concept_a }}</p>
+                    <p class="text-xs font-mono uppercase tracking-wide text-slate-400 shrink-0 text-center">{{ t("studyPackage.notes.vs") }}</p>
+                    <p class="font-display font-bold text-slate-900 dark:text-white">{{ c.concept_b }}</p>
+                    <p class="rich-content-block sm:col-span-3 text-sm text-slate-600 dark:text-slate-200" v-html="renderLatexText(c.difference)"></p>
+                  </div>
+                </div>
               </div>
             </div>
-            <div v-if="notes.exam_focus?.length" class="rounded-2xl border-2 border-warning/40 bg-warning/5 p-6">
-              <h3 class="font-display font-bold text-lg mb-3 flex items-center gap-2"><FireIcon class="w-5 h-5 text-warning" /> {{ t("studyPackage.notes.examFocus") }}</h3>
-              <ul class="list-disc list-inside text-base space-y-2 text-slate-700 dark:text-slate-200 leading-relaxed"><li v-for="x in notes.exam_focus" :key="x" v-html="renderLatexText(x)"></li></ul>
-            </div>
+
+            <InfoCard v-if="notes.common_misunderstandings?.length" variant="mistake" :icon="ExclamationTriangleIcon" :title="t('studyPackage.notes.commonMistakes')">
+              <ul class="rich-content-block list-disc list-inside text-base"><li v-for="x in notes.common_misunderstandings" :key="x" v-html="renderLatexText(x)"></li></ul>
+            </InfoCard>
             </template>
           </div>
 
@@ -457,7 +514,7 @@ import {
   QuestionMarkCircleIcon, Squares2X2Icon, ClipboardDocumentCheckIcon,
   CheckIcon, MapIcon,
   VideoCameraIcon, DocumentIcon, SparklesIcon, ExclamationTriangleIcon, ArrowPathIcon,
-  LightBulbIcon, InformationCircleIcon, GlobeAltIcon, CalculatorIcon, CodeBracketIcon, ChartBarIcon,
+  CalculatorIcon, CodeBracketIcon, ChartBarIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
@@ -652,18 +709,30 @@ function isActivelyGenerating(p) {
     p.assessmentStatus === "generating"
   );
 }
-// A completed package can still have a source or two left "pending" (see
-// server/CLAUDE.md's reliability notes — every retry failed, but the rest
-// of the package saved fine) — the server's own background recovery sweep
-// retries those roughly every 10 minutes, so polling keeps going here too,
-// just at a much slower cadence than an active generation (see pollStatus's
-// own delay choice below) so the pendingSectionCount banner clears on its
+// A completed package can still have a source or two left "pending", OR a
+// degraded teaching synthesis (see server/CLAUDE.md's reliability notes —
+// every retry failed, but the rest of the package saved fine either way) —
+// the server's own background recovery sweep retries both roughly every 10
+// minutes, so polling keeps going here too, just at a much slower cadence
+// than an active generation (see pollStatus's own delay choice below) so
+// the pendingSectionCount/teachingSynthesisDegraded banners clear on their
 // own once recovery succeeds, with no page reload needed.
 function hasPendingSections(p) {
-  return p.status === "completed" && p.generationCheckpoints?.some((c) => c.status === "pending");
+  return p.status === "completed" && (p.generationCheckpoints?.some((c) => c.status === "pending") || p.teachingSynthesisStatus === "degraded");
+}
+// A whole generation can pause into "waiting_for_ai" (AI provider quota
+// exhausted — see server/CLAUDE.md's reliability notes and
+// routes/packages.js's markWaitingForAi) rather than fail outright; the
+// server's background recovery sweep resumes it automatically. Distinct
+// from hasPendingSections above: that's a completed package missing a
+// couple of trailing sections, this is the whole package not done yet —
+// GenerationExperience.vue already renders for any non-"completed" status,
+// so no separate template branch is needed here, just keeping polling alive.
+function isWaitingForAi(p) {
+  return p.status === "waiting_for_ai";
 }
 function isGenerating(p) {
-  return isActivelyGenerating(p) || hasPendingSections(p);
+  return isActivelyGenerating(p) || hasPendingSections(p) || isWaitingForAi(p);
 }
 async function pollStatus() {
   try {

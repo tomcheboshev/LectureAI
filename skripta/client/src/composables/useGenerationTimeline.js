@@ -37,6 +37,13 @@ export function useGenerationTimeline(pkgRef) {
     queued: t("studyPackage.generation.events.queued"),
     extracting: t("studyPackage.generation.events.extracting"),
     generating: t("studyPackage.generation.events.generating"),
+    // AI-provider quota exhaustion, not a failure — see server/CLAUDE.md's
+    // reliability notes and routes/packages.js's markWaitingForAi. The real
+    // progressDetail (set server-side to the same friendly message) fires
+    // its own event right after this one via the watcher below, so this
+    // status-transition line stays a short, distinct feed entry rather than
+    // duplicating that longer text.
+    waiting_for_ai: t("studyPackage.generation.events.waiting_for_ai"),
     completed: t("studyPackage.generation.events.completed"),
     failed: null, // handled specially below, using the real generationError text
   };

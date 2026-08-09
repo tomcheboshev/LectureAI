@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Study Notes — Reference Document</title>
+<link rel="stylesheet" href="../../client/node_modules/katex/dist/katex.min.css" />
+<link rel="stylesheet" href="../../client/node_modules/highlight.js/styles/atom-one-dark.css" />
+<style>
+  @page { size: A4; margin: 20mm 18mm 22mm 18mm; }
+
+  :root {
+    --ink: #1a1c26;
+    --ink-soft: #4b4d63;
+    --ink-faint: #7a7d99;
+    --paper: #ffffff;
+    --paper-soft: #f7f7fb;
+    --line: #e2e3ee;
+    --primary: #4338ca;
+    --primary-soft: #eef0fd;
+    --accent: #0e7490;
+    --accent-soft: #eaf6f8;
+    --warn: #92400e;
+    --warn-soft: #fdf3e3;
+    --danger: #9f1d1d;
+    --danger-soft: #fceeee;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    font-size: 10.6pt;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 {
+    font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+    font-weight: 700;
+    margin: 0;
+  }
+  code, .mono { font-family: "JetBrains Mono", "Consolas", monospace; }
+
+  /* ---------- Cover ---------- */
+  .cover {
+    height: 251mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+  }
+  .cover .kicker {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 9pt;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+  .cover h1 {
+    font-size: 34pt;
+    line-height: 1.08;
+    margin-top: 14mm;
+    max-width: 140mm;
+  }
+  .cover .subtitle {
+    margin-top: 6mm;
+    font-size: 12pt;
+    color: var(--ink-soft);
+    max-width: 130mm;
+    line-height: 1.6;
+  }
+  .cover .meta-row {
+    display: flex;
+    gap: 10mm;
+    margin-top: 12mm;
+    padding-top: 6mm;
+    border-top: 1px solid var(--line);
+  }
+  .cover .meta-item .label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-faint); }
+  .cover .meta-item .value { font-size: 10.5pt; font-weight: 600; margin-top: 1mm; }
+  .cover .footnote { font-size: 8.5pt; color: var(--ink-faint); line-height: 1.7; max-width: 140mm; }
+
+  /* ---------- Structure ---------- */
+  .chapter { page-break-before: always; }
+  .chapter:first-of-type { page-break-before: avoid; }
+
+  .chapter-eyebrow {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 8.5pt;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-bottom: 2mm;
+  }
+  .chapter h2 { font-size: 19pt; margin-bottom: 2mm; }
+  .chapter .chapter-lede { font-size: 10.8pt; color: var(--ink-soft); max-width: 155mm; margin-bottom: 7mm; }
+
+  h3.section-heading {
+    font-size: 13pt;
+    margin-top: 9mm;
+    margin-bottom: 3mm;
+    padding-bottom: 2mm;
+    border-bottom: 1.5px solid var(--line);
+  }
+  h4.sub-heading {
+    font-size: 10.8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    margin-top: 6mm;
+    margin-bottom: 2.5mm;
+  }
+
+  p { margin: 0 0 3.2mm; max-width: 165mm; }
+  strong { font-weight: 700; color: var(--primary); }
+  em { font-style: italic; color: var(--ink-soft); }
+  mark.hl { background: color-mix(in srgb, var(--primary) 14%, transparent); color: inherit; padding: 0 0.15em; border-radius: 2px; }
+
+  ul, ol { margin: 0 0 3.2mm; padding-left: 5mm; max-width: 160mm; }
+  li { margin-bottom: 1.4mm; }
+  li::marker { color: var(--ink-faint); }
+
+  /* ---------- Callouts: used sparingly, one accent family + neutral, not a rainbow ---------- */
+  .callout {
+    display: flex;
+    gap: 3.5mm;
+    border-left: 2.5px solid var(--line);
+    background: var(--paper-soft);
+    border-radius: 3px;
+    padding: 3.5mm 5mm;
+    margin: 4mm 0;
+    max-width: 165mm;
+  }
+  .callout .callout-label {
+    display: block;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 7.5pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 1.2mm;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout.definition { border-left-color: var(--primary); background: var(--primary-soft); }
+  .callout.definition .callout-label { color: var(--primary); }
+  .callout.mistake { border-left-color: var(--danger); background: var(--danger-soft); }
+  .callout.mistake .callout-label { color: var(--danger); }
+  .callout.tip { border-left-color: var(--warn); background: var(--warn-soft); }
+  .callout.tip .callout-label { color: var(--warn); }
+  .callout.note { border-left-color: var(--ink-faint); }
+  .callout.note .callout-label { color: var(--ink-faint); }
+
+  /* ---------- Formulas ---------- */
+  .formula-block {
+    margin: 4mm 0;
+    padding: 4mm 5mm;
+    background: var(--paper-soft);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    max-width: 165mm;
+  }
+  .formula-block .formula-name { font-size: 8.5pt; font-weight: 700; color: var(--ink-soft); margin-bottom: 2mm; }
+  .formula-block .katex-display { margin: 1.5mm 0 2.5mm; }
+  .formula-block .formula-meta { font-size: 9pt; color: var(--ink-soft); }
+  .formula-block .formula-meta + .formula-meta { margin-top: 1mm; }
+
+  /* ---------- Tables ---------- */
+  table.data-table {
+    width: 100%;
+    max-width: 165mm;
+    border-collapse: collapse;
+    margin: 4mm 0;
+    font-size: 9.3pt;
+  }
+  table.data-table th {
+    text-align: left;
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    border-bottom: 1.5px solid var(--ink);
+    padding: 2mm 3mm;
+  }
+  table.data-table td { padding: 2.4mm 3mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.data-table tr:last-child td { border-bottom: none; }
+
+  /* ---------- Code ---------- */
+  .code-block {
+    margin: 4mm 0;
+    border-radius: 5px;
+    overflow: hidden;
+    max-width: 165mm;
+    border: 1px solid #2a2f3d;
+  }
+  .code-block .code-header {
+    background: #1e222c;
+    color: #9698b8;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 7.8pt;
+    padding: 1.8mm 4mm;
+    display: flex;
+    justify-content: space-between;
+  }
+  .code-block pre { margin: 0; padding: 3.5mm 4mm; font-size: 8.6pt; line-height: 1.55; overflow-x: auto; }
+  code.inline-code {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.92em;
+    background: var(--paper-soft);
+    border: 1px solid var(--line);
+    padding: 0.1em 0.4em;
+    border-radius: 3px;
+    color: var(--ink-soft);
+  }
+
+  /* ---------- Figure ---------- */
+  figure.diagram {
+    margin: 4mm 0;
+    padding: 5mm;
+    background: var(--paper-soft);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    max-width: 165mm;
+    text-align: center;
+  }
+  figure.diagram svg { max-width: 100%; height: auto; }
+  figcaption {
+    font-size: 8.6pt;
+    color: var(--ink-soft);
+    margin-top: 3mm;
+    text-align: left;
+    line-height: 1.55;
+  }
+  figcaption strong { display: block; color: var(--ink); margin-bottom: 0.6mm; font-size: 9pt; }
+
+  /* ---------- Step list ---------- */
+  ol.steps { list-style: none; padding: 0; margin: 4mm 0; max-width: 165mm; }
+  ol.steps li {
+    display: flex;
+    gap: 3.5mm;
+    margin-bottom: 3mm;
+    align-items: baseline;
+  }
+  ol.steps .step-num {
+    flex-shrink: 0;
+    width: 5.5mm; height: 5.5mm;
+    border-radius: 50%;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 7.6pt;
+    font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ---------- Comparison pair ---------- */
+  .comparison {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 4mm;
+    align-items: center;
+    padding: 3.5mm 0;
+    border-bottom: 1px solid var(--line);
+    max-width: 165mm;
+  }
+  .comparison:last-child { border-bottom: none; }
+  .comparison .concept { font-weight: 700; font-size: 10pt; }
+  .comparison .concept.right { text-align: right; }
+  .comparison .vs { font-family: "JetBrains Mono", monospace; font-size: 7.5pt; color: var(--ink-faint); text-transform: uppercase; }
+  .comparison .difference { grid-column: 1 / -1; font-size: 9.3pt; color: var(--ink-soft); margin-top: 1mm; }
+
+  /* ---------- Revision box (end-of-chapter) ---------- */
+  .revision {
+    margin-top: 9mm;
+    padding: 5mm 6mm;
+    border: 1.5px solid var(--ink);
+    border-radius: 4px;
+    max-width: 165mm;
+  }
+  .revision h4 { font-size: 9.5pt; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2.5mm; }
+  .revision ul { margin-bottom: 0; }
+
+  .page-footer-note { font-size: 7.5pt; color: var(--ink-faint); margin-top: 10mm; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="cover">
+  <div>
+    <div class="kicker">LectureAI — Study Notes Reference</div>
+    <h1>Computer Architecture &amp; Data Structures</h1>
+    <p class="subtitle">A demonstration of the target Study Notes format: the source lecture material rewritten into a structured, complete, exam-ready study guide — not a short AI summary of it.</p>
+  </div>
+  <div>
+    <div class="meta-row">
+      <div class="meta-item"><div class="label">Subject</div><div class="value">Computer Science</div></div>
+      <div class="meta-item"><div class="label">Level</div><div class="value">Undergraduate</div></div>
+      <div class="meta-item"><div class="label">Chapters shown</div><div class="value">2 of 14</div></div>
+    </div>
+    <p class="footnote">This document is a design and content reference for LectureAI's Study Notes generation and rendering pipeline (see <code class="inline-code">docs/STUDY_NOTES_REDESIGN_SPEC.md</code>). It demonstrates target page structure, typography, spacing, and treatment of formulas, tables, code, diagrams, and callouts — restrained, academic, and legible, the way a top university's own course notes would look. It is not a literal AI output sample.</p>
+  </div>
+</section>
+
+<!-- ============ CHAPTER 1: CS — Binary Search Trees ============ -->
+<section class="chapter">
+  <div class="chapter-eyebrow">Chapter 4</div>
+  <h2>Binary Search Trees: Insertion, Search, and Balance</h2>
+  <p class="chapter-lede">Covers the binary search tree (BST) invariant, the mechanics of insertion and search, why an unbalanced tree degrades performance, and the asymptotic cost of each operation.</p>
+
+  <h3 class="section-heading">Definition and Invariant</h3>
+  <div class="callout definition">
+    <div>
+      <span class="callout-label">Definition</span>
+      <p>A <strong>binary search tree</strong> is a binary tree in which every node <code class="inline-code">n</code> satisfies the <strong>BST invariant</strong>: every key in <code class="inline-code">n</code>'s left subtree is less than <code class="inline-code">n</code>'s key, and every key in its right subtree is greater. This invariant must hold at <em>every</em> node, not only the root — a single violation anywhere in the tree breaks the guarantees below.</p>
+    </div>
+  </div>
+
+  <p>The invariant is what makes a BST searchable in better-than-linear time: at each node, comparing the target key against the current node's key eliminates one entire subtree from consideration. This is the same divide-and-conquer principle behind binary search on a sorted array, generalized to a linked structure that also supports efficient insertion and deletion — an array would need to shift elements on every insert.</p>
+
+  <h4 class="sub-heading">Insertion Mechanics</h4>
+  <p>Inserting a new key <code class="inline-code">k</code> starts at the root and walks downward: at each node, compare <code class="inline-code">k</code> against the node's key and move left or right accordingly, exactly as a search would. When the walk reaches a <code class="inline-code">null</code> child, that position becomes the new node's home — every insertion creates exactly one new <strong>leaf</strong>; it never restructures existing nodes.</p>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 460 220" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="#c8cae0" stroke-width="1.6" fill="none">
+        <line x1="230" y1="30" x2="130" y2="90"/>
+        <line x1="230" y1="30" x2="330" y2="90"/>
+        <line x1="130" y1="90" x2="80" y2="150"/>
+        <line x1="130" y1="90" x2="180" y2="150"/>
+        <line x1="330" y1="90" x2="380" y2="150"/>
+        <line x1="180" y1="150" x2="205" y2="150" stroke-dasharray="3,3"/>
+      </g>
+      <g font-family="JetBrains Mono, monospace" font-size="13" text-anchor="middle">
+        <circle cx="230" cy="30" r="20" fill="#eef0fd" stroke="#4338ca" stroke-width="1.6"/>
+        <text x="230" y="35" fill="#1a1c26">41</text>
+        <circle cx="130" cy="90" r="20" fill="#f7f7fb" stroke="#c8cae0" stroke-width="1.6"/>
+        <text x="130" y="95" fill="#1a1c26">23</text>
+        <circle cx="330" cy="90" r="20" fill="#f7f7fb" stroke="#c8cae0" stroke-width="1.6"/>
+        <text x="330" y="95" fill="#1a1c26">67</text>
+        <circle cx="80" cy="150" r="20" fill="#f7f7fb" stroke="#c8cae0" stroke-width="1.6"/>
+        <text x="80" y="155" fill="#1a1c26">11</text>
+        <circle cx="180" cy="150" r="20" fill="#f7f7fb" stroke="#c8cae0" stroke-width="1.6"/>
+        <text x="180" y="155" fill="#1a1c26">31</text>
+        <circle cx="380" cy="150" r="20" fill="#f7f7fb" stroke="#c8cae0" stroke-width="1.6"/>
+        <text x="380" y="155" fill="#1a1c26">78</text>
+        <circle cx="215" cy="195" r="17" fill="#eaf6f8" stroke="#0e7490" stroke-width="1.6" stroke-dasharray="2,2"/>
+        <text x="215" y="200" fill="#0e7490" font-size="11">37</text>
+      </g>
+    </svg>
+    <figcaption><strong>Figure 4.1 — Inserting key 37 into an existing BST.</strong> Starting at the root (41), 37 &lt; 41 moves left to 23; 37 &gt; 23 moves right to 31; 37 &gt; 31 and 31 has no right child, so 37 becomes 31's new right child (dashed). No existing node is moved or restructured.</figcaption>
+  </figure>
+
+  <h4 class="sub-heading">Why Balance Matters</h4>
+  <p>Search, insert, and delete are all <span class="katex-inline">$O(h)$</span> where <span class="katex-inline">$h$</span> is the tree's height — <strong>not</strong> the number of nodes. On a tree built from randomly-ordered input, <span class="katex-inline">$h$</span> stays close to <span class="katex-inline">$\log_2 n$</span>. But a BST has no self-correcting mechanism: inserting keys that are already sorted (e.g. loading a pre-sorted dataset) produces a tree that degenerates into a linked list, with <span class="katex-inline">$h = n$</span>.</p>
+
+  <div class="formula-block">
+    <div class="formula-name">Minimum possible height for n nodes</div>
+    <div class="formula-math" data-formula="h \geq \lceil \log_2(n+1) \rceil - 1"></div>
+    <p class="formula-meta"><strong>Variables:</strong> <span class="katex-inline">$n$</span> = number of nodes, <span class="katex-inline">$h$</span> = tree height (root at height 0).</p>
+    <p class="formula-meta"><strong>Used for:</strong> arguing the best case a balanced tree can achieve, and by how far an unbalanced tree misses it.</p>
+    <p class="formula-meta"><strong>Worked example:</strong> for <span class="katex-inline">$n = 15$</span>: <span class="katex-inline">$h \geq \lceil \log_2 16 \rceil - 1 = 4 - 1 = 3$</span>. A perfectly balanced 15-node tree has height 3; the same 15 nodes inserted in sorted order produce height 14.</p>
+  </div>
+
+  <div class="callout mistake">
+    <div>
+      <span class="callout-label">Common mistake</span>
+      <p>Assuming a plain BST is always <span class="katex-inline">$O(\log n)$</span>. That bound only holds when the tree is <em>balanced</em> — it is a property of the specific tree built from a specific insertion order, not a guarantee of the data structure itself. Self-balancing variants (AVL, red-black trees) restore the bound by rebalancing after every insert/delete, at a small constant-factor cost.</p>
+    </div>
+  </div>
+
+  <h4 class="sub-heading">Search — Worked Example</h4>
+  <ol class="steps">
+    <li><span class="step-num">1</span><span>Compare target <code class="inline-code">31</code> against the root <code class="inline-code">41</code>. Since <code class="inline-code">31 &lt; 41</code>, move to the left child.</span></li>
+    <li><span class="step-num">2</span><span>Compare <code class="inline-code">31</code> against <code class="inline-code">23</code>. Since <code class="inline-code">31 &gt; 23</code>, move to the right child.</span></li>
+    <li><span class="step-num">3</span><span>Compare <code class="inline-code">31</code> against <code class="inline-code">31</code> — match found after 3 comparisons, matching the tree's height.</span></li>
+  </ol>
+
+  <h4 class="sub-heading">Reference Implementation</h4>
+  <div class="code-block">
+    <div class="code-header"><span>python</span><span>bst_insert.py</span></div>
+    <pre><code class="language-python hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">insert</span>(<span class="hljs-params">root, key</span>):
+    <span class="hljs-keyword">if</span> root <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:
+        <span class="hljs-keyword">return</span> Node(key)
+    <span class="hljs-keyword">if</span> key &lt; root.key:
+        root.left = insert(root.left, key)
+    <span class="hljs-keyword">elif</span> key &gt; root.key:
+        root.right = insert(root.right, key)
+    <span class="hljs-comment"># key == root.key: no duplicate inserted</span>
+    <span class="hljs-keyword">return</span> root</code></pre>
+  </div>
+  <p style="max-width:165mm; font-size:9pt; color:var(--ink-soft);"><strong>Time complexity:</strong> <span class="katex-inline">$O(h)$</span> — one comparison per level descended. <strong>Space complexity:</strong> <span class="katex-inline">$O(h)$</span> for the recursion stack (or <span class="katex-inline">$O(1)$</span> with an iterative rewrite).</p>
+
+  <h3 class="section-heading">Comparing Tree Variants</h3>
+  <table class="data-table">
+    <thead><tr><th>Structure</th><th>Search / Insert</th><th>Worst case</th><th>Self-balancing?</th></tr></thead>
+    <tbody>
+      <tr><td>Plain BST</td><td><span class="katex-inline">$O(\log n)$</span> average</td><td><span class="katex-inline">$O(n)$</span> (sorted input)</td><td>No</td></tr>
+      <tr><td>AVL Tree</td><td><span class="katex-inline">$O(\log n)$</span> guaranteed</td><td><span class="katex-inline">$O(\log n)$</span></td><td>Yes — strict height balance</td></tr>
+      <tr><td>Red-Black Tree</td><td><span class="katex-inline">$O(\log n)$</span> guaranteed</td><td><span class="katex-inline">$O(\log n)$</span></td><td>Yes — looser balance, faster writes</td></tr>
+    </tbody>
+  </table>
+
+  <h4 class="sub-heading">AVL vs. Red-Black — When to Use Which</h4>
+  <div class="comparison">
+    <div class="concept right">AVL Tree</div>
+    <div class="vs">vs</div>
+    <div class="concept">Red-Black Tree</div>
+    <div class="difference">AVL enforces a stricter height balance, giving faster lookups but more rotations per write; red-black trees rebalance more loosely, giving faster inserts/deletes at the cost of slightly deeper trees. Prefer AVL for read-heavy workloads, red-black for write-heavy ones (e.g. most language standard-library map/set implementations use red-black trees for this reason).</div>
+  </div>
+
+  <div class="revision">
+    <h4>Key takeaways</h4>
+    <ul>
+      <li>The BST invariant (left &lt; node &lt; right) must hold at every node — that is the entire correctness guarantee.</li>
+      <li>Insertion always creates exactly one new leaf; it never moves existing nodes.</li>
+      <li>Search / insert / delete are all <span class="katex-inline">$O(h)$</span> — balance, not node count, determines real-world speed.</li>
+      <li>Sorted-order insertion is the pathological case: it degrades a plain BST to a linked list, <span class="katex-inline">$O(n)$</span>.</li>
+      <li><strong>Exam focus:</strong> be able to trace an insertion sequence by hand and state the resulting tree's height.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ CHAPTER 2: Mathematics ============ -->
+<section class="chapter">
+  <div class="chapter-eyebrow">Chapter 7</div>
+  <h2>Sequences and Series: Convergence Tests</h2>
+  <p class="chapter-lede">How to determine whether an infinite series converges, using the ratio test as the primary worked tool, with the underlying reasoning for why it works.</p>
+
+  <h3 class="section-heading">The Ratio Test</h3>
+  <div class="callout definition">
+    <div>
+      <span class="callout-label">Theorem — Ratio Test</span>
+      <p>For a series <span class="katex-inline">$\sum_{n=1}^{\infty} a_n$</span> with <span class="katex-inline">$a_n \neq 0$</span>, let <span class="katex-inline">$L = \lim_{n \to \infty} \left| \frac{a_{n+1}}{a_n} \right|$</span>. Then the series converges absolutely if <span class="katex-inline">$L &lt; 1$</span>, diverges if <span class="katex-inline">$L &gt; 1$</span>, and the test is inconclusive if <span class="katex-inline">$L = 1$</span>.</p>
+    </div>
+  </div>
+
+  <p>Intuitively, the ratio test asks: as <span class="katex-inline">$n$</span> grows, are successive terms shrinking fast enough, and consistently enough, that the tail of the series behaves like a convergent geometric series? If the ratio of consecutive terms settles below 1, the series is eventually dominated by a geometric series with ratio <span class="katex-inline">$L$</span>, which is known to converge.</p>
+
+  <h4 class="sub-heading">Worked Example</h4>
+  <p>Test <span class="katex-inline">$\sum_{n=1}^{\infty} \frac{n}{2^n}$</span> for convergence.</p>
+  <div class="formula-block">
+    <div class="formula-name">Applying the ratio test</div>
+    <div class="formula-math" data-formula="L = \lim_{n \to \infty} \left| \frac{a_{n+1}}{a_n} \right| = \lim_{n \to \infty} \frac{(n+1)/2^{n+1}}{n/2^n} = \lim_{n \to \infty} \frac{n+1}{2n} = \frac{1}{2}"></div>
+    <p class="formula-meta">Since <span class="katex-inline">$L = \tfrac{1}{2} &lt; 1$</span>, the series <strong>converges absolutely</strong> by the ratio test.</p>
+  </div>
+
+  <div class="callout tip">
+    <div>
+      <span class="callout-label">Tip</span>
+      <p>The ratio test is most useful when <span class="katex-inline">$a_n$</span> contains factorials or exponentials (<span class="katex-inline">$n!$</span>, <span class="katex-inline">$r^n$</span>) — these largely cancel in the ratio <span class="katex-inline">$a_{n+1}/a_n$</span>, which is exactly what makes the limit tractable. For a series of rational functions of <span class="katex-inline">$n$</span> alone, the comparison test or limit comparison test is usually faster.</p>
+    </div>
+  </div>
+
+  <div class="revision">
+    <h4>Key takeaways</h4>
+    <ul>
+      <li>Compute <span class="katex-inline">$L = \lim |a_{n+1}/a_n|$</span>; converges if <span class="katex-inline">$L&lt;1$</span>, diverges if <span class="katex-inline">$L&gt;1$</span>, inconclusive at <span class="katex-inline">$L=1$</span>.</li>
+      <li>Reach for this test first whenever the series involves <span class="katex-inline">$n!$</span> or <span class="katex-inline">$r^n$</span>.</li>
+      <li>At <span class="katex-inline">$L=1$</span>, you must fall back to another test (comparison, integral, alternating series) — the ratio test gives no information.</li>
+    </ul>
+  </div>
+</section>
+
+<script src="../../client/node_modules/katex/dist/katex.min.js"></script>
+<script src="../../client/node_modules/katex/dist/contrib/auto-render.min.js"></script>
+<script>
+  document.querySelectorAll(".formula-math").forEach((el) => {
+    katex.render(el.getAttribute("data-formula"), el, { displayMode: true, throwOnError: false });
+  });
+  renderMathInElement(document.body, {
+    delimiters: [{ left: "$", right: "$", display: false }],
+    ignoredClasses: ["formula-math"],
+  });
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@ import { useThreeScene } from "../../composables/useThreeScene.js";
 
 const props = defineProps({
   progress: { type: Number, default: 0 },
-  state: { type: String, default: "queued" }, // queued | extracting | generating | completed | failed
+  state: { type: String, default: "queued" }, // queued | extracting | generating | waiting_for_ai | completed | failed
 });
 
 const canvasRef = ref(null);
@@ -27,6 +27,10 @@ const STATE_COLOR = {
   queued: { core: "#5b8cff", glow: "#3b82f6" },
   extracting: { core: "#5b9dff", glow: "#38bdf8" },
   generating: { core: "#3fc7ff", glow: "#22d3ee" },
+  // A calm amber-gold, deliberately distinct from `failed`'s more alarming
+  // amber — this is a paused-but-fine, self-resolving wait (AI provider
+  // quota), not an error.
+  waiting_for_ai: { core: "#fbbf24", glow: "#fcd34d" },
   completed: { core: "#7dd8ff", glow: "#5eead4" },
   failed: { core: "#f59e0b", glow: "#f59e0b" },
 };

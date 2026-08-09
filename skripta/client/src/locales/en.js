@@ -717,8 +717,10 @@ export default {
     generation: {
       title: "Building your study package",
       titleComplete: "Study package ready",
+      titleWaiting: "Waiting for AI capacity",
       subtitleDefault: "This usually takes under two minutes.",
       subtitleComplete: "Taking you to your study package…",
+      subtitleWaiting: "Your document is safe — generated sections are saved, and generation will continue automatically.",
       continueInBackground: "Continue in background →",
       liveActivityLabel: "Live activity",
       stats: {
@@ -732,6 +734,7 @@ export default {
         queued: "Queued",
         extracting: "Extracting",
         generating: "Generating",
+        waiting_for_ai: "Waiting for AI",
         completed: "Complete",
         failed: "Failed",
       },
@@ -751,6 +754,7 @@ export default {
         queued: "Package queued for generation.",
         extracting: "Reading your uploaded material…",
         generating: "Understanding your material and building the study package…",
+        waiting_for_ai: "AI capacity is temporarily busy — your progress is saved, and generation will resume automatically.",
         completed: "Study package ready.",
         failedDefault: "Generation failed.",
         stillWorking: "Still working — {seconds}s elapsed…",
@@ -770,6 +774,12 @@ export default {
     pendingSections: {
       one: "1 section couldn't be generated yet due to a temporary AI provider issue — it's being retried automatically in the background and will appear here once ready.",
       other: "{count} sections couldn't be generated yet due to a temporary AI provider issue — they're being retried automatically in the background and will appear here once ready.",
+    },
+    teachingSynthesisDegraded:
+      "Your chapters are saved below. The study guide summary (Study Notes/Core Concepts) couldn't be finished due to a temporary AI capacity issue — it's being retried automatically in the background.",
+    waitingForAi: {
+      title: "AI capacity is temporarily busy",
+      description: "Your document is safe. Generated sections have been saved, and generation will continue automatically — no action needed.",
     },
     header: {
       sourceCount: { one: "{count} source", other: "{count} sources" },
@@ -794,7 +804,7 @@ export default {
     assessment: {
       generatingTitle: "Building this section…",
       generatingBody: "Generating your quiz, flashcards, and practice questions from the summary. This usually takes a few seconds.",
-      failedTitle: "Couldn't generate this section",
+      failedTitle: "This section isn't available right now",
       failedBody: "Something went wrong while generating the quiz, flashcards, and practice questions.",
     },
     tabs: {
@@ -846,6 +856,8 @@ export default {
       related: "related:",
     },
     notes: {
+      revisionTitle: "Quick revision",
+      revisionSubtitle: "The exam-ready distillation of the material — for the full teaching explanation, see the Summary tab.",
       mainIdeas: "Main ideas",
       importantDetails: "Important details",
       formulasRules: "Formulas & rules",
