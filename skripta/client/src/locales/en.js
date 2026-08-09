@@ -835,6 +835,9 @@ export default {
       memoryTrick: "Remember this",
       commonMistakes: "Common mistakes",
       examTip: "Exam tip",
+      keyTakeaways: "Key Takeaways",
+      onThisPage: "On this page",
+      formulasLabel: "Formulas",
     },
     codeExample: {
       copy: "Copy",
