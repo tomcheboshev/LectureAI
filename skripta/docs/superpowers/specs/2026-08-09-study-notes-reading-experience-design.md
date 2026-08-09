@@ -1,12 +1,28 @@
 # Study Notes Reading Experience — Architecture Redesign
 
-**Status:** Draft — awaiting user review
+**Status:** Draft v2 — awaiting user review (revised after user rejected v1's restraint on
+cards/icons/callouts and reported concrete rendering bugs; see **Revision history**)
 **Date:** 2026-08-09
 **Scope:** Frontend-only redesign of the **Summary tab** chapter reading experience on
 `client/src/pages/StudyPackagePage.vue` (the chapter body: description, definitions, explanations,
 formulas, examples, images, tables, code, callouts, key takeaways) plus its supporting composables/CSS.
 No AI generation, prompt, schema, or Mongoose model changes — nothing here changes what data is generated,
 only how the existing `summary[]` chapter data is presented.
+
+**Stack correction:** this is a Vue 3 SPA, not React — there is no `react-markdown`. The equivalent
+rendering layer is hand-rolled: `client/src/composables/useMarkdown.js` (block-level: headings, lists,
+tables, code fences, callout fences) and `useLatex.js` (inline formatting + KaTeX), both feeding `v-html`.
+That's where every rendering-bug root cause below was actually found.
+
+## Revision history
+
+- **v1** (this document's original draft) proposed keeping the existing `InfoCard`-based callout boxes and
+  icons for `common_mistakes`/`memory_trick`/`exam_tip` largely as-is, judging that part of the prior
+  redesign pass "already correct." The user rejected this: by their bar, a bordered + shadowed + tinted box
+  is still a card, even a restrained one. **v2** replaces boxed callouts with a lighter left-accent
+  "editorial marker" treatment (§4 below) and removes decorative icons from chapter content. v2 also adds
+  root-cause fixes for three concrete rendering bugs (duplicated ordered-list numbers, literal `\n`
+  artifacts, `[object Object]`) that weren't in scope for v1.
 
 ## Goal
 
@@ -68,6 +84,111 @@ this pass's actual target.
    coherence between redesign passes (this is pass #3 on the same surface).
 7. **The chapter title renders at `text-lg` (18px)** — barely larger than body text — which is a real
    contributor to "doesn't feel like chapters," independent of the width problem.
+
+## Rendering bugs — confirmed root causes & fixes
+
+Investigated directly in code (not guessed) before designing the fix, per the user's requirement to find
+the actual cause rather than hide a symptom.
+
+### A) Duplicated ordered-list numbers ("1. 1. First item")
+
+**Root cause, confirmed:** `chapter.algorithms_or_processes` (a plain `string[]` — schema.js only says
+`"String (Step-by-step sequential breakdowns)"`, with no instruction against a leading ordinal) is rendered
+at `StudyPackagePage.vue:216-217` as:
+```html
+<ul class="list-decimal list-inside ...">
+  <li v-for="x in c.algorithms_or_processes" v-html="renderLatexText(x)"></li>
+</ul>
+```
+Because these are literally "step-by-step" instructions, the model naturally writes each item as `"1.
+Compare target against the root..."`, `"2. Since target < root, move left..."`. `list-decimal` then adds a
+**second**, browser-generated `1.`/`2.` in front of that — hence `1. 1. Compare target...`. This is a real
+architecture defect (content-level numbering colliding with CSS-level numbering), not a CSS bug alone — the
+`STUDY_NOTES_SPEC.md`-documented Notes tab (`processes_or_steps`) already hit the identical bug once and
+was patched with `list-none` + a manual badge (`StudyPackagePage.vue:335-348`), but nothing strips the
+*item text's own* leading ordinal, so if that array's strings ever start with "1. " too, the manual badge
+and the text's own number would both show (a second, harder-to-notice case of the same defect: `[1] 1.
+step text`).
+
+**Fix:** one shared utility, `stripLeadingOrdinal(text)` (new, in `useMarkdown.js`), strips a leading
+`^\d+[.)]\s+` (or `^-\s+`/`^\*\s+`) from list-item text **before** it reaches any `<li>` — applied at every
+call site that renders an array of strings into a list (`algorithms_or_processes`, `key_points`,
+`common_mistakes`, `examples`, and the Notes-tab lists this same class of content could theoretically hit).
+This fixes the actual text going into the DOM, not just the visual marker — satisfies "don't just hide one
+number visually."
+
+### B) Literal `\n` / `/n` visible in rendered text
+
+**Root cause, confirmed:** `useLatex.js`'s newline-to-`<br>` conversion (`renderLatexText`,
+`renderBlock`'s paragraph flush in `useMarkdown.js`) only matches a **real** newline character
+(`/\n/g` in a JS regex matches the U+000A codepoint). If a string instead contains the **literal two-character
+sequence** backslash+`n` — which happens when a value is escaped twice somewhere upstream (e.g. `\n` inside
+a JSON string gets escaped again to `\\n`, which `JSON.parse` then decodes back to the literal two
+characters `\`+`n` instead of a real newline) — that sequence matches nothing in the current pipeline and
+is HTML-escaped and displayed as visible `\n`. The `LATEX_RULES` doc already documents this exact class of
+bug for LaTeX backslashes ("under-escaping is the #1 cause of broken formulas") — this is the same failure
+mode, just for plain newlines instead of LaTeX macros.
+**True fix would be upstream** (wherever the double-escaping happens — most likely the JSON repair/chunk-
+synthesis reassembly path) — out of scope here per the "no AI generation/pipeline changes" boundary. **What
+IS in scope and what this pass ships:** a defensive normalization pass, `normalizeTextArtifacts(text)` (new,
+in `useMarkdown.js`), run **before** code/math placeholder extraction (so it never touches content already
+protected inside a code fence or `$...$`/`$$...$$` span) that converts an unescaped literal `\n`/`\r\n` (and
+the rarer stray `/n` variant, matched conservatively — only at whitespace/line boundaries, never mid-word,
+per the user's explicit "don't blindly replace all backslashes" instruction) into a real line break. This
+makes the artifact invisible to students regardless of where upstream it originates, without touching
+generation code. The upstream source is flagged in this doc as a recommended follow-up investigation (see
+**Follow-ups**), not fixed here.
+
+### C) `[object Object]` / `Object object`
+
+**Root cause, confirmed:** `useLatex.js`'s `renderInline(text)` — the shared entry point every single
+`v-html="renderLatexText(x)"` / `renderMarkdown(...)` call in `StudyPackagePage.vue` goes through — does:
+```js
+export function renderInline(text) {
+  return renderLatexSegments(String(text ?? "")) // ← blind coercion, no type guard
+  ...
+```
+`Schema.Types.Mixed` (every `StudyPackage` content field, per `server/CLAUDE.md`) means nothing guarantees a
+field that's *supposed* to be a string actually is one by the time it reaches the client — soft validation
+lets a shape mismatch through rather than failing the whole chapter (by design, per "never hard-fail on one
+bad field"). When that happens, `String({...})` → `"[object Object]"`, `String([{...}])` →
+`"[object Object]"`, exactly matching the report.
+**Fix:** `renderInline` gets a real type guard before stringifying: strings/numbers pass through as before;
+an array is flattened (each primitive item stringified and joined, non-primitive items dropped); a plain
+object is never stringified — it renders as empty string with a `console.warn` (dev-visible, silent in
+production) instead of leaking `[object Object]` to a student. This is a rendering-layer hardening, not a
+validation-pipeline change — it makes the renderer itself defensive at the last mile, which is where the
+user's own instruction ("never allow raw JavaScript objects to reach visible text... create proper
+serialization for structured values") points.
+
+### D) Emojis
+
+**Investigated, not a rendering bug:** `server/src/ai/pipeline/outputFormatter.js`'s `stripEmojis` is
+already applied **recursively to every string in the entire parsed AI response** via `formatAiContent`
+(called from both `jsonRepair.js` parse paths, confirmed) before a package is ever saved — and it's real
+Vitest-covered (`outputFormatter.test.js`), including multi-codepoint family/skin-tone emoji and
+keycap-digit sequences. New content should already arrive emoji-free. If emojis are still visible, the most
+likely explanation is a package generated **before** this formatter existed (not re-processed since). No
+client-side fix can retroactively clean already-stored content, but as defense-in-depth (and because the
+user asked for this at the rendering layer specifically), a lightweight client-side strip using the same
+character-class approach is added to `normalizeTextArtifacts` — cheap, harmless, and closes the gap for any
+old unreprocessed package.
+
+### E) Decorative icon overuse — this is real, not a false report
+
+Confirmed: `StudyPackagePage.vue`'s chapter loop alone passes a distinct Heroicon to `InfoCard` for
+`common_mistakes` (`XCircleIcon`), `memory_trick` (`SparklesIcon`), and `exam_tip`
+(`ClipboardDocumentCheckIcon`), plus inline icons before `algorithms_or_processes`/`code_explained`/
+`diagrams_or_tables_explained` list rows (`CodeBracketIcon`, `ChartBarIcon`). This directly contradicts a
+convention already established elsewhere in the same file: `useMarkdown.js`'s `renderCallout` (the
+markdown-fence callout path — `` ```definition ``, `` ```mistake ``, etc.) deliberately has **no** icon,
+with a comment explicitly stating why: *"a colored left accent + an uppercase label is the whole visual
+signal... rather than an icon per box."* Two callout code paths in the same feature, one with icons and one
+without, is exactly the kind of internal inconsistency the user is reacting to. **Fix:** the redesigned
+editorial-marker treatment (§4) drops icons from chapter-body content entirely — the accent + label
+convention `renderCallout` already models correctly is the one that wins. Icons remain only on
+**functional** UI chrome (disclosure carets, export/delete/copy buttons, tab-nav icons) — never in front of
+educational content.
 
 ## Architecture decision
 
@@ -141,6 +262,36 @@ treatment, which is a different visual *dimension* than bold-as-color-only even 
 opacity tuned during implementation against real content (target: clearly visible at a glance, still
 "subtle," never approaching harsh yellow `<mark>` default).
 
+### 3b. Callout / box de-escalation (v2 — supersedes v1's "already correct" call)
+
+The user's bar is stricter than v1 assumed: a bordered + shadowed + tinted box is still a card, even a
+restrained one. Confirmed in code: `.callout` (`style.css:222-231`) is `border-width: 1.5px` (all four
+sides) + `box-shadow` + `border-radius: 0.85rem` + a tinted background — a full card, used both by
+`useMarkdown.js`'s fenced callouts (`` ```definition ``/`` ```mistake ``/etc.) **and** by `InfoCard.vue`
+(used for `common_mistakes`/`memory_trick`/`exam_tip` in the chapter loop). Meanwhile `.rich-quote`
+(blockquote asides, `style.css:436-443`) already demonstrates the *other* pattern the user is asking for:
+**left accent bar only, no full border, no shadow, no fill** — and it looks calmer for it.
+
+**Change:** redefine `.callout`/`.callout-*` from the boxed treatment to the `.rich-quote` pattern — a
+3px left accent bar in the type's color, the existing uppercase label, and body text, with **no** top/right/
+bottom border, **no** shadow, and background dropped to none-or-near-none (kept only where the user's own
+example calls for it — `example` gets "subtle background / indentation," everything else gets none). Icons
+are removed from `InfoCard.vue`'s usage in the chapter loop (icon prop becomes optional, `undefined` by
+default) — `renderCallout`'s existing "accent + label only" convention (which already had no icon, and was
+already correct) is the one every callout now matches, closing the two-code-paths inconsistency found in
+Bug E above.
+
+**Scope note — flagging one deliberate boundary decision:** `.callout`/`.callout-*` is shared CSS, also
+used by `InfoCard.vue` instances in the Concepts, Notes, and Learning-Path tabs (confirmed via grep) which
+are otherwise out of scope for this pass. Redefining the shared CSS class necessarily lightens those boxes
+too, even though their tab *layouts* (grids, card-per-concept structure) are untouched. The alternative —
+a second, parallel CSS class family used only by the Summary tab — would mean two competing "callout"
+systems in the codebase simultaneously, which is exactly what item 18 (§"clean up the old design") asks to
+avoid. Recommendation: accept the shared-CSS restraint improvement everywhere (it's a strict calm-down, not
+a layout change, and is very unlikely to read as a regression on those tabs), and call this out explicitly
+so it's a deliberate choice, not a surprise. **If you'd rather those tabs stay pixel-identical, say so and
+this becomes a duplicated class family instead** — noted as an open question below.
+
 ### 4. Content-type → treatment mapping
 
 | Content type | Treatment | Change from today |
@@ -148,18 +299,18 @@ opacity tuned during implementation against real content (target: clearly visibl
 | Chapter | Number label + 28px title + timeline dot | Resize only |
 | Section / Subsection | `##`/`###` → `.rich-heading`, now also a `ChapterToc` anchor | Anchor IDs added |
 | Paragraph | 72ch, line-height 1.75 | Now applies chapter-wide, not just `description` |
-| Definition | Inline `` ```definition `` callout fence → `.callout-definition` | Unchanged, resized |
+| Definition | Inline `` ```definition `` fence → left-accent editorial marker (no box, no icon) | **Box → accent bar** (§3b) |
 | Explanation (`easy_explanation`/`advanced_explanation`) | `ChapterField.vue`, label + paragraph | Extracted from inline template, resized |
 | Real-world analogy | `ChapterField.vue`, italic body | New: distinguished from the other two explanation fields by type (narrative register), not a new color/box |
-| Example (`examples[]`) | `ExampleBlock.vue` → `.callout-example` | **Fixed inconsistency** — was hand-rolled `bg-primary/5`, now uses the shared callout system |
+| Example (`examples[]`) | `ExampleBlock.vue` → redefined `.callout-example` (subtle bg/indent only, no border box, no icon) | **Fixed inconsistency** — was hand-rolled `bg-primary/5`; box weight reduced per §3b |
 | Highlight | `mark.hl` | CSS fix above |
-| Formula | `FormulaBlock.vue` → `.formula-card` (unchanged look) | Extracted from inline template |
+| Formula | `FormulaBlock.vue` — **no border box** (v2 change), just label + KaTeX + secondary text, separated by spacing and an optional hairline top rule | v1 kept `.formula-card`'s full border; v2 removes it per the stricter "no giant card for every formula" bar |
 | Figure/Image | Centered, `object-contain`, column tier | Width tier formalized |
 | Table | `.rich-table`/`.rich-table-wrap`, column tier | Width tier formalized |
-| Code | Existing dark panel / `CodeExample.vue`, column tier | Width tier formalized |
-| Callout (mistake/tip/exam) | `InfoCard.vue` | Unchanged — already correct from the prior pass |
-| Key takeaway (`key_points[]`) | **New `KeyTakeaways.vue`** — top rule, "Key Takeaways" label, check-mark markers | Previously a plain, undifferentiated `<ul>` |
-| `algorithms_or_processes[]` | **New `NumberedSteps.vue`** — numbered circle badges (same pattern already used in the Notes tab's `processes_or_steps`) | Previously plain `list-decimal` |
+| Code | Existing dark panel / `CodeExample.vue`, column tier | Width tier formalized (dark code panel is functional chrome, not a decorative "card," and is kept) |
+| Callout (mistake/tip/exam) | `InfoCard.vue`, same left-accent redefinition as Definition, **icon prop dropped** for chapter-loop usage | v1 called this "already correct"; v2 corrects that — box + icon both removed per §3b/Bug E |
+| Key takeaway (`key_points[]`) | **New `KeyTakeaways.vue`** — top hairline rule, "Key Takeaways" label, check-mark markers, no box | Previously a plain, undifferentiated `<ul>` |
+| `algorithms_or_processes[]` | **New `NumberedSteps.vue`** — numbered circle badges (same pattern already used in the Notes tab's `processes_or_steps`), item text run through `stripLeadingOrdinal` first | Previously plain `list-decimal` (Bug A) |
 
 ### 5. New components (all in `client/src/components/`, scoped to the Summary tab)
 
@@ -177,8 +328,16 @@ opacity tuned during implementation against real content (target: clearly visibl
   `IntersectionObserver`-based pattern already used by `useScrollReveal.js`, extended rather than
   duplicated).
 
-Reused unchanged: `InfoCard.vue`, `CodeExample.vue`, `RichContent.vue`, `MermaidDiagram.vue`,
-`useMarkdown.js`, `useLatex.js`.
+New pure functions in `useMarkdown.js` (no new files — this is where the existing rendering pipeline lives,
+per "one coherent source of truth," not a second parallel renderer):
+- `stripLeadingOrdinal(text)` — Bug A fix.
+- `normalizeTextArtifacts(text)` — Bug B/D fix, run first, before code/math placeholder extraction.
+- Type guard added directly inside `renderInline` (`useLatex.js`) — Bug C fix, not a separate function since
+  it has to run at the exact point of stringification.
+
+Reused, not re-implemented: `InfoCard.vue` (props unchanged, `icon` becomes optional; visual result changes
+via the shared CSS redefinition in §3b), `CodeExample.vue`, `RichContent.vue`, `MermaidDiagram.vue`,
+`useMarkdown.js`, `useLatex.js` — extended in place, not duplicated.
 
 ### 6. Responsive behavior
 
@@ -192,14 +351,34 @@ Reused unchanged: `InfoCard.vue`, `CodeExample.vue`, `RichContent.vue`, `Mermaid
   horizontal-scroll handling (`.rich-table-wrap`, code block `overflow-x`) which continues to apply.
 - Dark mode: every new component follows the existing `dark:`/`.dark` pattern — no exceptions.
 
+## Cleanup (item 18 — no "old design + new design + overrides")
+
+Implementation deletes, not just adds:
+- `.chapter-subfield` styling folds into `ChapterField.vue`'s own scoped/shared CSS — old class removed once
+  no template references it.
+- `.formula-card`'s border/shadow rules removed (replaced by the un-boxed treatment, §4).
+- Any now-unused Heroicon imports in `StudyPackagePage.vue` (`XCircleIcon`, `SparklesIcon`,
+  `ClipboardDocumentCheckIcon`, `CodeBracketIcon`, `ChartBarIcon` — wherever they were only used for the
+  removed decorative icons) removed, not left as dead imports.
+- The inline `bg-primary/5 rounded-lg` example markup (`StudyPackagePage.vue:228`) deleted in favor of
+  `ExampleBlock.vue` — no leftover parallel implementation.
+- One `.callout`/`.callout-*` definition in `style.css`, used by both the markdown-fence path and
+  `InfoCard.vue` — confirmed already true today (no duplicate callout CSS exists yet to remove), and this
+  pass keeps it that way rather than introducing a second family.
+
 ## Out of scope / follow-ups (not built in this pass)
 
 - **Original-source-document viewer pane** (Studley.ai-style split view). Needs a backend file-persistence
   decision first (today, uploads never touch disk post-processing — see ADR-0002) plus a real PDF/DOCX page
   viewer component. Recommended as its own spec once/if file storage is prioritized.
-- **Concepts and Notes tabs** — currently untouched. If this pass's typography/width tokens read well in
-  practice, a later light consistency pass could extend them there without restructuring those tabs' grid
-  layouts.
+- **Concepts and Notes tabs** — layouts untouched (grids/card structure stay as-is); they do inherit the
+  lighter shared `.callout`/`InfoCard` CSS per the §3b scope note.
+- **Upstream source of the literal `\n` artifact (Bug B)** — this pass makes it invisible to students via
+  client-side normalization, but doesn't find *where* the double-escaping happens (most likely candidates:
+  `ai/pipeline/jsonRepair.js`'s repair path, or the chunked-generation synthesis reassembly step). Worth a
+  dedicated backend investigation later so the artifact stops being generated in the first place, not just
+  hidden — flagging per the "find the root cause" instruction, while staying inside this pass's "no
+  generation pipeline changes" boundary.
 
 ## Testing plan
 
@@ -219,4 +398,19 @@ No client test suite exists (`client/CLAUDE.md`), so verification is manual:
 4. Confirm no regressions to `CodeExample.vue`'s run/edit/copy behavior, Mermaid rendering, or the sticky
    table header — these are reused unchanged, but the new surrounding width tiers must not clip or
    distort them.
-5. Screenshot the before/after for the write-up.
+5. **Bug-specific repro cases** (fixture must include all of these, not just "normal" content):
+   - An `algorithms_or_processes` array whose items already start with `"1. "`/`"2. "` — confirm the
+     rendered list shows each number exactly once.
+   - A field containing a literal two-character `\n` (not a real newline) and a literal `/n` — confirm both
+     render as a line break, not visible text, and confirm a genuine backslash elsewhere in the same string
+     (e.g. inside a file path or LaTeX-adjacent text) is left untouched.
+   - A field deliberately set to a plain object and to an array-of-objects (simulating a validation-pipeline
+     gap) — confirm neither produces `[object Object]`, and confirm a `console.warn` fires instead of a
+     silent corrupt render.
+   - A field containing an emoji — confirm it's stripped even though this is defense-in-depth, not the
+     primary fix.
+   - Visual audit: count decorative (non-functional) icons in the rendered chapter body — target is zero.
+   - Visual audit: count elements with a full border/shadow/rounded-box treatment in the chapter body —
+     compare against the callout list in §4 to confirm nothing beyond the intentionally-boxed exceptions (if
+     any) remains.
+6. Screenshot the before/after for the write-up.
