@@ -105,11 +105,20 @@ const CALLOUT_TYPES = {
   info: { labelKey: "info" },
 };
 
+// Callout bodies get the SAME block-level parser (headings, real
+// ordered/unordered lists, blockquotes, wrapped-list-continuation) as the
+// main chapter description — one parser, not two. Previously this only
+// split on blank lines and wrapped each piece in a bare <p>, so a
+// multi-step numbered list placed inside a callout fence (a real, observed
+// case — a worked-example trace) rendered as flat <br>-joined text instead
+// of an actual <ol>. renderBlock is defined later in this file as a plain
+// function declaration, so it's safely hoisted and callable here despite
+// appearing earlier in the source.
 function renderCallout(type, body) {
   const meta = CALLOUT_TYPES[type];
   const inlineBody = body
     .split(/\n{2,}/)
-    .map((p) => `<p>${renderInline(p.trim()).replace(/\n/g, "<br>")}</p>`)
+    .map((block) => renderBlock(block))
     .join("");
   const label = meta.labelKey.charAt(0).toUpperCase() + meta.labelKey.slice(1);
   return `<div class="callout callout-${type}"><div class="callout-body"><span class="callout-label">${label}</span>${inlineBody}</div></div>`;
