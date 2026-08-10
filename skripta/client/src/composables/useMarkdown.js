@@ -41,8 +41,15 @@ hljs.registerLanguage("php", php);
 hljs.registerLanguage("ruby", ruby);
 hljs.registerLanguage("plaintext", plaintext);
 
+// code_examples[] entries are Schema.Types.Mixed and go through soft
+// validation only — a malformed AI response (or a JSON-repair pass gone
+// wrong) can leave `code` undefined, or the whole entry as something other
+// than the expected object shape. String(str ?? "") makes this safe for
+// every caller instead of relying on each call site to pass a real string —
+// the same "never trust AI output" pattern already used for
+// stripLeadingOrdinal/slugifyHeading above.
 function escapeHtml(str) {
-  return str
+  return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
@@ -76,14 +83,19 @@ export function slugifyHeading(text) {
 }
 
 export function highlightCode(lang, code) {
+  // A malformed code_examples[] entry (undefined/non-string `code`, or the
+  // whole entry not even shaped as an object) must never crash the whole
+  // page — normalize once, at the entry point, rather than trusting every
+  // caller to have already done it.
+  const safeCode = String(code ?? "");
   try {
     if (lang && hljs.getLanguage(lang)) {
-      return { html: hljs.highlight(code, { language: lang }).value, lang };
+      return { html: hljs.highlight(safeCode, { language: lang }).value, lang };
     }
-    const auto = hljs.highlightAuto(code);
+    const auto = hljs.highlightAuto(safeCode);
     return { html: auto.value, lang: auto.language || "" };
   } catch {
-    return { html: escapeHtml(code), lang: lang || "" };
+    return { html: escapeHtml(safeCode), lang: lang || "" };
   }
 }
 
