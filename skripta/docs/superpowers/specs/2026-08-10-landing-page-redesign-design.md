@@ -69,16 +69,19 @@ pattern) with a bento layout:
   level-map styling, not another full Three.js scene).
 - The remaining five (chapter summaries, core concepts, auto quiz, flashcards, practice tasks) fill the
   rest of the grid at standard size, keeping the existing two-tone primary/accent icon tint system.
-- Grid: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` with the featured tile spanning 2 columns/2 rows on
+- Grid: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3` with the featured tile spanning 2 columns/2 rows on
   `lg`, collapsing to a normal single-column stack below `md` (explicit mobile fallback per
-  design-taste-frontend 4.7).
+  design-taste-frontend 4.7). Corrected from an original `lg:grid-cols-4` draft during planning:
+  4 (featured 2×2) + 5 singles = 9 cells, which only tiles evenly at `grid-cols-3` (a perfect 3×3) —
+  `grid-cols-4` would have left an empty cell.
 
 ## How it works
 
 Keeps the 3-step numbered format (the numbering is legitimate here — it's a real, ordered process: paste
 transcript, AI builds, study your way — not a decorative "01/02/03" label). Adds a connecting line between
-the three numbered circles that draws in via the same `v-reveal`/IntersectionObserver stagger already used
-elsewhere, not a new scroll-hijack mechanism.
+the three numbered circles, revealed via the same `v-reveal`/IntersectionObserver directive already used
+elsewhere (a fade/slide-in on scroll, same as every other element on this page), not a new scroll-hijack
+mechanism or a width-drawing animation.
 
 ## Testimonials removed, replaced with "See it in action"
 
@@ -86,9 +89,10 @@ Per the audit and the user's decision: the three fabricated testimonials (`Ana K
 are deleted outright, not reworded or hidden. In their place, a new section shows the real product instead
 of claiming social proof that doesn't exist yet:
 
-- Three real UI fragments presented in a browser-frame mockup treatment: a quiz question card, a flashcard
-  (reusing `FlashcardDeck.vue`'s actual border/shadow treatment, same as today's hero mock already borrows
-  it), and a Learning Path node preview.
+- Three real UI fragments as inert preview cards (same convention the old hero mock cards already used —
+  reusing a real component's exact CSS treatment as static markup, not a live embed and not a browser-chrome
+  frame): a quiz question card, a flashcard (reusing `FlashcardDeck.vue`'s actual border/shadow treatment,
+  same as today's hero mock already borrows it), and a Learning Path node preview.
 - Asymmetric arrangement (one larger + two smaller, or a staggered offset grid), explicitly not another
   three-equal-cards row — the features section above it already uses that visual weight, so this section
   needs a different composition per design-taste-frontend's section-layout-repetition ban.
