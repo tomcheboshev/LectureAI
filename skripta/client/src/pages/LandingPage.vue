@@ -113,25 +113,6 @@
       </div>
     </section>
 
-    <!-- Testimonials -->
-    <section class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
-      <div v-reveal class="text-center mb-14">
-        <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.testimonials.heading") }}</h2>
-      </div>
-      <div class="grid sm:grid-cols-3 gap-5">
-        <div v-for="(ts, i) in testimonials" :key="ts.key" v-reveal="i * 80" class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:border-white/[0.15] transition">
-          <p class="text-sm text-white/60 mb-4">"{{ t(`landing.testimonials.${ts.key}.quote`) }}"</p>
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center text-white text-xs font-bold">{{ ts.initials }}</div>
-            <div>
-              <p class="text-sm font-semibold text-white/85">{{ ts.name }}</p>
-              <p class="text-xs text-white/40">{{ t(`landing.testimonials.${ts.key}.role`) }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- FAQ -->
     <section id="faq" class="max-w-3xl mx-auto px-6 py-24 sm:py-32">
       <h2 v-reveal class="font-display font-bold text-3xl sm:text-4xl mb-10 text-center">{{ t("landing.faq.heading") }}</h2>
@@ -230,11 +211,5 @@ const steps = [
   { key: "pasteTranscript" },
   { key: "aiBuilds" },
   { key: "studyYourWay" },
-];
-
-const testimonials = [
-  { key: "ana", name: "Ana K.", initials: "AK" },
-  { key: "marko", name: "Marko P.", initials: "MP" },
-  { key: "ivana", name: "Ivana T.", initials: "IT" },
 ];
 </script>

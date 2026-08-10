@@ -366,12 +366,6 @@ export default {
       aiBuilds: { title: "AI builds the kit", desc: "Chapters, notes, quiz, flashcards, and practice tasks, generated in under a minute." },
       studyYourWay: { title: "Study your way", desc: "Read, quiz yourself, flip flashcards, or work through the practice tasks at your own pace." },
     },
-    testimonials: {
-      heading: "Built for how students actually study",
-      ana: { role: "Computer Science student", quote: "I paste the recording transcript right after class and I've got a quiz ready before I even leave the building." },
-      marko: { role: "Self-taught developer", quote: "The flashcards + practice tasks combo is exactly how I wanted to review long tutorials." },
-      ivana: { role: "Graduate student", quote: "Turns messy auto-generated captions into something I can actually study from." },
-    },
     faq: {
       heading: "Frequently asked questions",
       timestamps: { q: "Do I need timestamps in my transcript?", a: "No — if timestamps are missing, LectureAI estimates chapter boundaries from the text itself." },
