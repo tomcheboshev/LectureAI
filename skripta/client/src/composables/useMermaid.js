@@ -19,8 +19,14 @@ const UNQUOTED_NODE_LABEL_RE = /(\w+)\[([^[\]]+)\]/g;
 export function quoteUnsafeNodeLabels(code) {
   return code.replace(UNQUOTED_NODE_LABEL_RE, (full, id, label) => {
     if (label.startsWith('"') && label.endsWith('"')) return full; // already quoted, leave as-is
-    const escaped = label.replace(/"/g, '\\"');
-    return `${id}["${escaped}"]`;
+    // Compound shapes — [(cylinder)], [/parallelogram/], [\trapezoid\], [/trap\], [\trap/] —
+    // carry their shape sigil INSIDE the brackets. Quoting them would silently downgrade the
+    // shape to a plain rectangle, and a trailing backslash would break the closing quote
+    // outright. Leave any label starting or ending with (, /, or \ untouched.
+    if (/^[(/\\]/.test(label) || /[)/\\]$/.test(label)) return full;
+    // Mermaid's escape for a literal double-quote inside a quoted label is the HTML entity
+    // #quot;, not a backslash escape (a backslash escape is not valid Mermaid label syntax).
+    return `${id}["${label.replace(/"/g, "#quot;")}"]`;
   });
 }
 
