@@ -13,7 +13,7 @@
         {{ t("legal.placeholderNotice") }}
       </div>
 
-      <div class="rich-content-block" v-html="renderMarkdown(termsMd)"></div>
+      <div class="rich-content-block" v-html="renderMarkdown(termsMd)" @click="onCodeBlockClick"></div>
     </article>
 
     </main>
@@ -27,12 +27,14 @@ import termsMd from "../content/legal/terms.md?raw";
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
 import { renderMarkdown } from "../composables/useMarkdown.js";
+import { useCodeCopy } from "../composables/useCodeCopy.js";
 import { breadcrumbListSchema } from "../seo/schema.js";
 import MarketingHeader from "../components/marketing/MarketingHeader.vue";
 import MarketingFooter from "../components/marketing/MarketingFooter.vue";
 import Breadcrumbs from "../components/marketing/Breadcrumbs.vue";
 
 const { t } = useI18n();
+const { onCodeBlockClick } = useCodeCopy();
 
 const crumbs = [
   { label: t("marketing.breadcrumbHome"), path: "/" },

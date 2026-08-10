@@ -11,7 +11,7 @@
       <article class="max-w-3xl mx-auto px-6 pt-8 pb-24">
         <p class="text-xs font-semibold text-primary uppercase tracking-wide mb-3">{{ formatDate(post.date) }}</p>
         <h1 class="font-display font-extrabold text-3xl sm:text-4xl mb-6">{{ post.title }}</h1>
-        <div class="rich-content-block" v-html="renderMarkdown(post.body)"></div>
+        <div class="rich-content-block" v-html="renderMarkdown(post.body)" @click="onCodeBlockClick"></div>
       </article>
     </template>
 
@@ -32,6 +32,7 @@ import { useRoute, RouterLink } from "vue-router";
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
 import { renderMarkdown } from "../composables/useMarkdown.js";
+import { useCodeCopy } from "../composables/useCodeCopy.js";
 import { breadcrumbListSchema, articleSchema } from "../seo/schema.js";
 import { parseFrontmatter } from "../utils/parseFrontmatter.js";
 import MarketingHeader from "../components/marketing/MarketingHeader.vue";
@@ -40,6 +41,7 @@ import Breadcrumbs from "../components/marketing/Breadcrumbs.vue";
 
 const route = useRoute();
 const { t, lang } = useI18n();
+const { onCodeBlockClick } = useCodeCopy();
 
 const rawPosts = import.meta.glob("../content/blog/*.md", { query: "?raw", import: "default", eager: true });
 const allPosts = Object.values(rawPosts).map((raw) => parseFrontmatter(raw));
