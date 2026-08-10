@@ -72,13 +72,20 @@
           v-for="(f, i) in features"
           :key="f.key"
           v-reveal="i * 80"
-          class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:-translate-y-1 hover:border-cyan-400/25 hover:shadow-[0_0_32px_-8px_rgba(34,211,238,0.25)] transition"
+          class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:-translate-y-1 hover:border-cyan-400/25 hover:shadow-[0_0_32px_-8px_rgba(34,211,238,0.25)] transition flex flex-col"
+          :class="f.featured ? 'lg:col-span-2 lg:row-span-2 justify-center' : ''"
         >
           <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-4" :class="f.tint">
             <component :is="f.icon" class="w-5.5 h-5.5" :class="f.color" />
           </div>
-          <h3 class="font-display font-bold mb-1.5">{{ t(`landing.features.${f.key}.title`) }}</h3>
-          <p class="text-sm text-white/45">{{ t(`landing.features.${f.key}.desc`) }}</p>
+          <h3 class="font-display font-bold mb-1.5" :class="f.featured ? 'text-xl' : ''">{{ t(`landing.features.${f.key}.title`) }}</h3>
+          <p class="text-sm text-white/45" :class="f.featured ? 'max-w-sm mb-5' : ''">{{ t(`landing.features.${f.key}.desc`) }}</p>
+
+          <div v-if="f.featured" class="flex items-center gap-2">
+            <span v-for="n in 4" :key="n" class="w-7 h-7 rounded-full flex items-center justify-center border-2 font-mono text-[11px] font-bold" :class="n <= 2 ? 'border-primary bg-primary/10 text-primary' : 'border-white/10 text-white/30'">{{ n }}</span>
+            <span class="flex-1 h-0.5 bg-white/10 mx-1"></span>
+            <span class="text-[11px] text-white/35 font-mono">4 levels</span>
+          </div>
         </div>
       </div>
     </section>
@@ -221,12 +228,12 @@ useSeoMeta({
 // restrained palette principle the rest of this redesign uses elsewhere,
 // not six competing colors across one grid.
 const features = [
+  { key: "learningPath", icon: MapIcon, tint: "bg-cyan-400/10", color: "text-cyan-300", featured: true },
   { key: "chapterSummaries", icon: BookOpenIcon, tint: "bg-primary/10", color: "text-indigo-300" },
   { key: "coreConcepts", icon: AcademicCapIcon, tint: "bg-cyan-400/10", color: "text-cyan-300" },
   { key: "autoQuiz", icon: ClipboardDocumentCheckIcon, tint: "bg-primary/10", color: "text-indigo-300" },
   { key: "flashcards", icon: RectangleStackIcon, tint: "bg-cyan-400/10", color: "text-cyan-300" },
   { key: "practiceTasks", icon: ListBulletIcon, tint: "bg-primary/10", color: "text-indigo-300" },
-  { key: "learningPath", icon: MapIcon, tint: "bg-cyan-400/10", color: "text-cyan-300" },
 ];
 
 const steps = [
