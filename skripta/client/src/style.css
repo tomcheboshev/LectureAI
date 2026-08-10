@@ -295,6 +295,43 @@ h1, h2, h3, h4 {
 }
 .dark .complexity-badge { color: rgb(203 213 225); background: rgba(255, 255, 255, 0.05); border-color: var(--color-border-dark); }
 
+/* Fenced code blocks (```lang ... ``` in AI-generated Markdown, rendered by useMarkdown.js's
+   renderMarkdown()) — a dark panel with a header row (language label + copy button) above the
+   highlighted code. Previously had ZERO CSS defined for any of these three classes — the header
+   rendered as plain unstyled/unspaced text, the language label and copy button's text running
+   together with no visual separation at all. Always-dark regardless of the app's light/dark theme,
+   matching CodeExample.vue's own dark code panel and this codebase's established "a code block stays
+   dark regardless of page theme" convention — no .dark variant needed. */
+.code-block { border-radius: 0.85rem; overflow: hidden; margin: 0.9em 0; background: #282c34; }
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5em 0.9em;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: rgb(148 163 184);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.code-block pre { margin: 0; overflow-x: auto; padding: 1em 1.1em; }
+.code-block pre code.hljs { background: transparent; padding: 0; }
+.code-copy-btn {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: rgb(203 213 225);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.3em 0.7em;
+  border-radius: 999px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.code-copy-btn:hover { background: rgba(255, 255, 255, 0.16); color: white; }
+
 .disclosure-btn {
   display: inline-flex;
   align-items: center;
