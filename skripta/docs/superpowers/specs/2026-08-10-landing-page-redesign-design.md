@@ -46,9 +46,9 @@ chat). Asymmetric split, not centered:
 - The three floating mock cards (quiz/flashcard/path previews) currently in the hero are removed from the
   hero itself and repurposed into the new "See it in action" section below (see below) where they can be
   full, real, larger previews instead of small decorative footnotes.
-- Copy ships through the existing `t()` i18n system in both `en.js` and `mk.js`, same as every other string
-  on this page today — the English-only mockup was for visual review only, not a change to the i18n
-  approach.
+- Copy ships through the existing `t()` i18n system in `en.js` (the app is English-only by deliberate
+  design, see the SEO section below), same as every other string on this page today — the mockup was for
+  visual review only, not a change to the i18n approach.
 - `AiCore.vue` is reused as-is if its size scales cleanly via CSS/canvas resize; if the geometry reads too
   small when scaled up, extract a `size`-aware variant rather than forking a second copy of the Three.js
   setup.
@@ -117,11 +117,13 @@ From the audit, the items that are in scope for the landing page itself:
 1. Add `organizationSchema()` and `websiteSchema()` (both builders already exist, unused) alongside the
    existing `softwareApplicationSchema()` and the new `faqPageSchema()` in `LandingPage.vue`'s
    `structuredData` array.
-2. `<html lang>` reflects the active locale (`en`/`mk`) instead of the hardcoded `lang="en"` in
-   `index.html`, and an `hreflang` alternate-language link pair is emitted for the two supported locales.
-   This needs a small addition wherever `useSeoMeta`/`useHead` is centrally wired (likely `useSeoMeta.js`
-   itself, so every marketing page benefits, not just landing) rather than a landing-page-only fix.
-3. Testimonials removal (above) doubles as the fabricated-content fix.
+2. Testimonials removal (above) doubles as the fabricated-content fix.
+
+**Correction from the original audit:** the audit flagged `<html lang="en">` as wrong given the root
+`CLAUDE.md`'s claim of en/mk locale support. That claim is stale — `useI18n.js` is English-only by
+deliberate design (`stores/locale.js`'s mk switcher was removed; see the comment at the top of
+`useI18n.js`). `lang="en"` in `index.html` is already correct. No `hreflang` work is needed since there is
+no second language to alternate to. This item is dropped from scope.
 
 **Explicitly out of scope for this pass** (flagged in the audit but not something code can fix here):
 - `VITE_SITE_URL` stays a placeholder. The user confirmed no production domain is registered yet — this is
