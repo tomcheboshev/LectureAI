@@ -181,9 +181,9 @@
                     <div class="chapter-reading-column">
                         <ChapterHeader :index="pkg.summary.indexOf(c)" :title="c.topic_title" />
 
-                        <p v-if="c.key_idea" class="text-base font-semibold text-slate-900 dark:text-white mb-4 leading-relaxed rich-content-block" v-html="renderLatexText(c.key_idea)"></p>
+                        <p v-if="c.key_idea" class="key-idea rich-content-block" v-html="renderLatexText(c.key_idea)"></p>
 
-                        <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
+                        <div class="rich-content-block text-base text-slate-700 dark:text-slate-100 mb-4" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
 
                         <div v-if="c.formulas?.length" class="flex flex-col gap-1 mb-4">
                           <FormulaBlock v-for="(f, fi) in c.formulas" :key="fi" :formula="f" />
@@ -220,7 +220,7 @@
                         <KeyTakeaways :points="c.key_points" />
 
                         <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3 mt-3">
-                          <ul class="list-disc list-inside space-y-1">
+                          <ul class="list-none space-y-1">
                             <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
                           </ul>
                         </InfoCard>

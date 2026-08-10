@@ -415,24 +415,6 @@ h1, h2, h3, h4 {
 }
 .dark .rich-content-block :where(code) { background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
 
-/* Plain typographic chapter fields (easy_explanation/advanced_explanation/real_world_analogy) —
-   ChapterField.vue. Secondary text is recessed by SIZE (0.95rem), not just color, so it reads as
-   clearly subordinate to the chapter's main description — not just a fainter copy of the same text. */
-.chapter-field { margin-bottom: 1.1em; }
-.chapter-field .subfield-label {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-neutral-400);
-  margin-bottom: 0.3em;
-}
-.dark .chapter-field .subfield-label { color: var(--color-neutral-500); }
-.chapter-field-body { font-size: 0.95rem; line-height: 1.7; color: var(--color-neutral-600); }
-.dark .chapter-field-body { color: var(--color-neutral-300); }
-.chapter-field-body.italic { font-style: italic; }
-
 /* Formula block — deliberately NOT a bordered card (the redesign's stricter bar: "do not put every
    formula inside a giant card"). A hairline top rule + spacing is enough separation; the KaTeX
    rendering itself is the visual signal. */
@@ -471,6 +453,14 @@ h1, h2, h3, h4 {
 /* Chapter title — was text-lg (18px) inline in StudyPackagePage.vue, barely bigger than body text.
    28px/extrabold is the single biggest "doesn't feel like a chapter" fix from the redesign. */
 .chapter-title { font-family: var(--font-display); font-weight: 800; font-size: 1.75rem; line-height: 1.25; letter-spacing: -0.01em; }
+
+/* Key idea — the chapter's one-sentence "remember this" statement. Previously styled almost identically
+   to a heading (font-semibold, near-black/white), which made it read as a subheading rather than what it
+   actually is. Italic + primary accent color distinguishes it as an editorial emphasis statement, not a
+   section title — the same "difference by type, not just color" principle already used elsewhere in this
+   content system. */
+.key-idea { font-style: italic; font-weight: 600; color: var(--color-primary); margin-bottom: 1em; line-height: 1.75; }
+.dark .key-idea { color: #a5b4fc; }
 
 /* Blockquote asides (> ...) — a restrained left-accent bar, muted italic
    text, matching the Notion/GitBook editorial voice the callouts already use
@@ -522,25 +512,6 @@ mark.hl {
 .key-takeaways-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5em; }
 .key-takeaways-list li { padding-left: 1.4em; position: relative; line-height: 1.7; }
 .key-takeaways-list li::before { content: "\2713"; position: absolute; left: 0; color: var(--color-primary); font-weight: 700; font-size: 0.85em; }
-
-/* Chapter "on this page" TOC rail — ChapterToc.vue. Sticky within its own chapter's flex row (CSS
-   position:sticky naturally releases once that chapter block scrolls past — no scroll-boundary JS
-   needed), xl: breakpoint only (see StudyPackagePage.vue integration). */
-.chapter-toc {
-  position: sticky; top: 5rem; display: flex; flex-direction: column; gap: 0.35em;
-  padding-left: 1em; border-left: 1px solid var(--color-neutral-200);
-}
-.dark .chapter-toc { border-left-color: var(--color-border-dark); }
-.chapter-toc-label {
-  font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.05em;
-  text-transform: uppercase; color: var(--color-neutral-400); margin-bottom: 0.4em;
-}
-.dark .chapter-toc-label { color: var(--color-neutral-500); }
-.chapter-toc-link { font-size: 0.82rem; color: var(--color-neutral-500); line-height: 1.5; padding: 0.15em 0; transition: color 0.15s ease; }
-.dark .chapter-toc-link { color: var(--color-neutral-400); }
-.chapter-toc-link:hover { color: var(--color-ink); }
-.dark .chapter-toc-link:hover { color: var(--color-ink-dark); }
-.chapter-toc-link-active { color: var(--color-primary); font-weight: 600; }
 
 /* Shared form field style (auth pages, settings, upload) */
 .input-field {
