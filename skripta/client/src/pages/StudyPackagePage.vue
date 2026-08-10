@@ -174,98 +174,79 @@
                        consistent column instead of alternating narrow prose / full-bleed
                        boxes. Only common_mistakes, memory_trick, and exam_tip stay as colored
                        InfoCard callouts — the genuinely alert-worthy fields. key_idea/
-                       easy_explanation/advanced_explanation/real_world_analogy render as plain
-                       typographic sections (label + paragraph, no box, no extra hue) and
-                       formulas use a neutral .formula-card instead of a colored InfoCard —
-                       hierarchy through type and spacing, not through competing accent colors.
-                       Width fills the column (no max-w-[75ch] clamp) so it doesn't stop short
-                       of the available reading area on wide viewports. -->
+                       easy_explanation/advanced_explanation/real_world_analogy render via
+                       ChapterField as plain typographic sections (label + paragraph, no box,
+                       no extra hue) and formulas render via FormulaBlock, a neutral card
+                       instead of a colored InfoCard — hierarchy through type and spacing, not
+                       through competing accent colors. Width fills the column (no max-w-[75ch]
+                       clamp) so it doesn't stop short of the available reading area on wide
+                       viewports. -->
                   <div v-for="(c, ci) in group.chapters" :key="ci" :id="`chapter-${pkg.summary.indexOf(c)}`" class="relative scroll-mt-24">
                     <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-primary ring-4 ring-primary/15"></span>
-                    <p class="font-mono text-xs text-primary mb-0.5">{{ t("studyPackage.chapter.chapterNumber", { n: pkg.summary.indexOf(c) + 1 }) }}</p>
-                    <h4 class="font-display font-bold text-lg text-slate-900 dark:text-white mb-3">{{ c.topic_title }}</h4>
 
-                    <div>
-                      <p v-if="c.key_idea" class="text-base font-semibold text-slate-900 dark:text-white mb-4 leading-relaxed" v-html="renderLatexText(c.key_idea)"></p>
+                    <div class="xl:flex xl:items-start xl:gap-10">
+                      <div class="chapter-reading-column">
+                        <ChapterHeader :index="pkg.summary.indexOf(c)" :title="c.topic_title" />
 
-                      <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
+                        <p v-if="c.key_idea" class="text-base font-semibold text-slate-900 dark:text-white mb-4 leading-relaxed rich-content-block" v-html="renderLatexText(c.key_idea)"></p>
 
-                      <div v-if="c.easy_explanation" class="chapter-subfield">
-                        <span class="subfield-label">{{ t("studyPackage.chapter.easyExplanation") }}</span>
-                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.easy_explanation)"></p>
-                      </div>
-                      <div v-if="c.advanced_explanation" class="chapter-subfield">
-                        <span class="subfield-label">{{ t("studyPackage.chapter.advancedExplanation") }}</span>
-                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.advanced_explanation)"></p>
-                      </div>
-                      <div v-if="c.real_world_analogy" class="chapter-subfield">
-                        <span class="subfield-label">{{ t("studyPackage.chapter.realWorldAnalogy") }}</span>
-                        <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed" v-html="renderLatexText(c.real_world_analogy)"></p>
-                      </div>
+                        <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description, { idPrefix: `chapter-${pkg.summary.indexOf(c)}-` })" @click="onCodeBlockClick"></div>
 
-                      <div v-if="c.formulas?.length" class="flex flex-col gap-3 mb-4">
-                        <div v-for="(f, fi) in c.formulas" :key="fi" class="formula-card">
-                          <p class="formula-card-name">{{ f.name }}</p>
-                          <div class="text-lg text-slate-900 dark:text-white my-2" v-html="renderBlockFormula(f.formula)"></div>
-                          <p class="text-sm text-slate-500 dark:text-slate-400" v-html="renderLatexText(f.variables)"></p>
-                          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.whenToUse") }}</strong> <span v-html="renderLatexText(f.when_to_use)"></span></p>
-                          <p v-if="f.example" class="text-sm text-slate-500 dark:text-slate-400 mt-1.5"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(f.example)"></span></p>
+                        <ChapterField :label="t('studyPackage.chapter.easyExplanation')" :text="c.easy_explanation" />
+                        <ChapterField :label="t('studyPackage.chapter.advancedExplanation')" :text="c.advanced_explanation" />
+                        <ChapterField :label="t('studyPackage.chapter.realWorldAnalogy')" :text="c.real_world_analogy" variant="analogy" />
+
+                        <div v-if="c.formulas?.length" :id="`chapter-${pkg.summary.indexOf(c)}-formulas`" class="flex flex-col gap-1 mb-4">
+                          <FormulaBlock v-for="(f, fi) in c.formulas" :key="fi" :formula="f" />
                         </div>
+
+                        <NumberedSteps :steps="c.algorithms_or_processes" />
+
+                        <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed rich-content-block">
+                          <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
+                        </p>
+
+                        <div v-if="c.code_examples?.length" class="mb-4">
+                          <CodeExample v-for="(ex, exi) in c.code_examples" :key="exi" :example="ex" />
+                        </div>
+
+                        <div v-if="c.examples?.length" class="flex flex-col gap-2 mb-3">
+                          <ExampleBlock v-for="x in c.examples" :key="x" :text="x" />
+                        </div>
+
+                        <div v-if="c.images?.length" class="flex flex-col gap-4 mb-4">
+                          <figure v-for="(img, ii) in c.images" :key="ii" class="rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden">
+                            <img :src="img.data" :alt="img.caption" class="w-full max-h-96 object-contain bg-slate-50 dark:bg-white/5" loading="lazy" />
+                            <figcaption class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
+                              <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ img.caption }}</p>
+                              <p class="leading-relaxed" v-html="renderLatexText(img.explanation)"></p>
+                            </figcaption>
+                          </figure>
+                        </div>
+
+                        <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                          <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" />
+                          <div class="flex-1 min-w-0"><RichContent :text="x" /></div>
+                        </div>
+
+                        <KeyTakeaways :id="`chapter-${pkg.summary.indexOf(c)}-key-takeaways`" :points="c.key_points" />
+
+                        <InfoCard v-if="c.common_mistakes?.length" :id="`chapter-${pkg.summary.indexOf(c)}-common-mistakes`" variant="mistake" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3 mt-3">
+                          <ul class="list-disc list-inside space-y-1">
+                            <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
+                          </ul>
+                        </InfoCard>
+
+                        <InfoCard v-if="c.memory_trick" variant="tip" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
+                          <p v-html="renderLatexText(c.memory_trick)"></p>
+                        </InfoCard>
+
+                        <InfoCard v-if="c.exam_tip" variant="exam" :title="t('studyPackage.chapter.examTip')">
+                          <p v-html="renderLatexText(c.exam_tip)"></p>
+                        </InfoCard>
                       </div>
 
-                      <ul v-if="c.algorithms_or_processes?.length" class="list-decimal list-inside text-base space-y-2 text-slate-600 dark:text-slate-300 mb-3 leading-relaxed">
-                        <li v-for="x in c.algorithms_or_processes" :key="x" v-html="renderLatexText(x)"></li>
-                      </ul>
-                      <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                        <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
-                      </p>
-
-                      <div v-if="c.code_examples?.length" class="mb-4">
-                        <CodeExample v-for="(ex, exi) in c.code_examples" :key="exi" :example="ex" />
-                      </div>
-
-                      <div v-if="c.examples?.length" class="flex flex-col gap-2 mb-3">
-                        <p v-for="x in c.examples" :key="x" class="text-sm text-slate-600 dark:text-slate-300 bg-primary/5 rounded-lg px-4 py-3 leading-relaxed"><strong>{{ t("studyPackage.formulas.example") }}</strong> <span v-html="renderLatexText(x)"></span></p>
-                      </div>
-
-                      <div v-if="c.images?.length" class="flex flex-col gap-4 mb-4">
-                        <figure v-for="(img, ii) in c.images" :key="ii" class="rounded-xl border border-slate-200 dark:border-border-dark overflow-hidden">
-                          <img :src="img.data" :alt="img.caption" class="w-full max-h-96 object-contain bg-slate-50 dark:bg-white/5" loading="lazy" />
-                          <figcaption class="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
-                            <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ img.caption }}</p>
-                            <p class="leading-relaxed" v-html="renderLatexText(img.explanation)"></p>
-                          </figcaption>
-                        </figure>
-                      </div>
-
-                      <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                        <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" />
-                        <!-- RichContent's root is a v-for fragment (no single root element), so its
-                             rendered div(s) become direct flex items here and shrink to their content's
-                             intrinsic width by default instead of filling the row -- this wrapper (flex-1
-                             so it claims the remaining row width, min-w-0 so the overflow-x-auto Mermaid/
-                             table box inside can compute that width instead of overflowing to fit its
-                             content) is what makes a diagram actually stretch to the column's right edge. -->
-                        <div class="flex-1 min-w-0"><RichContent :text="x" /></div>
-                      </div>
-
-                      <ul class="list-disc list-inside text-base text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed mb-4">
-                        <li v-for="k in c.key_points" :key="k" v-html="renderLatexText(k)"></li>
-                      </ul>
-
-                      <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :icon="XCircleIcon" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3">
-                        <ul class="list-disc list-inside space-y-1">
-                          <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
-                        </ul>
-                      </InfoCard>
-
-                      <InfoCard v-if="c.memory_trick" variant="tip" :icon="SparklesIcon" :title="t('studyPackage.chapter.memoryTrick')" class="mb-3">
-                        <p v-html="renderLatexText(c.memory_trick)"></p>
-                      </InfoCard>
-
-                      <InfoCard v-if="c.exam_tip" variant="exam" :icon="ClipboardDocumentCheckIcon" :title="t('studyPackage.chapter.examTip')">
-                        <p v-html="renderLatexText(c.exam_tip)"></p>
-                      </InfoCard>
+                      <ChapterToc class="hidden xl:block xl:w-48 shrink-0" :sections="chapterTocSections(c, pkg.summary.indexOf(c))" />
                     </div>
                   </div>
                 </div>
@@ -521,7 +502,7 @@ import { useToastStore } from "../stores/toast.js";
 import { useAuthStore } from "../stores/auth.js";
 import { downloadMarkdown, downloadJson, openPrintView } from "../composables/useExport.js";
 import { renderLatexText, renderBlockFormula } from "../composables/useLatex.js";
-import { renderMarkdown } from "../composables/useMarkdown.js";
+import { renderMarkdown, extractHeadingSections } from "../composables/useMarkdown.js";
 import { scoreAnswer } from "../composables/useAnswerChecking.js";
 import { useI18n } from "../composables/useI18n.js";
 import { useClickOutside } from "../composables/useClickOutside.js";
@@ -534,6 +515,13 @@ import RegenerateButton from "../components/RegenerateButton.vue";
 import YouTubePlayer from "../components/YouTubePlayer.vue";
 import RichContent from "../components/RichContent.vue";
 import CodeExample from "../components/CodeExample.vue";
+import ChapterHeader from "../components/ChapterHeader.vue";
+import ChapterField from "../components/ChapterField.vue";
+import FormulaBlock from "../components/FormulaBlock.vue";
+import ExampleBlock from "../components/ExampleBlock.vue";
+import NumberedSteps from "../components/NumberedSteps.vue";
+import KeyTakeaways from "../components/KeyTakeaways.vue";
+import ChapterToc from "../components/ChapterToc.vue";
 import LearningPathMap from "../components/LearningPathMap.vue";
 import GenerationExperience from "../components/generation/GenerationExperience.vue";
 import Modal from "../components/ui/Modal.vue";
@@ -570,6 +558,23 @@ const { onCodeBlockClick } = useCodeCopy();
 const ASSESSMENT_TAB_IDS = ["quiz", "flashcards", "practice", "truefalse"];
 function isAssessmentTab(id) {
   return ASSESSMENT_TAB_IDS.includes(id);
+}
+
+// Builds ChapterToc's sections prop for one chapter: every ##/### heading
+// in its description, plus fixed anchors for the dedicated fields that
+// have their own id in the template below (Formulas, Common Mistakes, Key
+// Takeaways) when the chapter actually has that field populated. Inline
+// ```definition fences are intentionally NOT included — a fence can appear
+// anywhere in the description at arbitrary, possibly repeated positions,
+// so there's no single unambiguous anchor point for it the way there is
+// for the other three.
+function chapterTocSections(c, index) {
+  const prefix = `chapter-${index}-`;
+  const sections = extractHeadingSections(c.description, prefix);
+  if (c.formulas?.length) sections.push({ id: `${prefix}formulas`, label: t("studyPackage.chapter.formulasLabel") });
+  if (c.common_mistakes?.length) sections.push({ id: `${prefix}common-mistakes`, label: t("studyPackage.chapter.commonMistakes") });
+  if (c.key_points?.length) sections.push({ id: `${prefix}key-takeaways`, label: t("studyPackage.chapter.keyTakeaways") });
+  return sections;
 }
 
 const tabs = [
