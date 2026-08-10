@@ -507,6 +507,7 @@ mark.hl {
   color: var(--color-primary); font-size: 0.75rem; font-weight: 700;
   display: flex; align-items: center; justify-content: center; margin-top: 0.1em;
 }
+.numbered-steps-text { font-family: var(--font-mono); font-size: 0.9em; }
 
 /* Key takeaways (key_points) — KeyTakeaways.vue. Previously a plain, undifferentiated <ul>; a chapter's
    single most exam-critical list now gets a distinct closing treatment: a hairline top rule (not a
