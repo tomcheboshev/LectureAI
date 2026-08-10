@@ -808,9 +808,9 @@ export default {
       failedBody: "Something went wrong while generating the quiz, flashcards, and practice questions.",
     },
     tabs: {
-      summary: "Summary",
+      summary: "Notes",
       concepts: "Core Concepts",
-      notes: "Study Notes",
+      notes: "Revision",
       quiz: "Quiz",
       flashcards: "Flashcards",
       practice: "Practice Tasks",
