@@ -198,8 +198,8 @@
 
                         <NumberedSteps :steps="c.algorithms_or_processes" />
 
-                        <p v-for="x in c.code_explained" :key="x" class="flex items-start gap-1.5 text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed rich-content-block">
-                          <CodeBracketIcon class="w-4 h-4 shrink-0 mt-0.5" /> <span v-html="renderLatexText(x)"></span>
+                        <p v-for="x in c.code_explained" :key="x" class="text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed rich-content-block">
+                          <span v-html="renderLatexText(x)"></span>
                         </p>
 
                         <div v-if="c.code_examples?.length" class="mb-4">
@@ -220,9 +220,8 @@
                           </figure>
                         </div>
 
-                        <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="flex items-start gap-1.5 text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
-                          <ChartBarIcon class="w-4 h-4 shrink-0 mt-0.5" />
-                          <div class="flex-1 min-w-0"><RichContent :text="x" /></div>
+                        <div v-for="x in c.diagrams_or_tables_explained" :key="x" class="text-sm text-slate-500 dark:text-slate-400 mb-2 leading-relaxed">
+                          <RichContent :text="x" />
                         </div>
 
                         <KeyTakeaways :id="`chapter-${pkg.summary.indexOf(c)}-key-takeaways`" :points="c.key_points" />
@@ -491,7 +490,7 @@ import {
   QuestionMarkCircleIcon, Squares2X2Icon, ClipboardDocumentCheckIcon,
   CheckIcon, MapIcon,
   VideoCameraIcon, DocumentIcon, SparklesIcon, ExclamationTriangleIcon, ArrowPathIcon,
-  CalculatorIcon, CodeBracketIcon, ChartBarIcon,
+  CalculatorIcon,
 } from "@heroicons/vue/24/outline";
 import { api } from "../services/api.js";
 import { useToastStore } from "../stores/toast.js";
