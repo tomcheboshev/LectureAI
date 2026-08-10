@@ -175,7 +175,7 @@ import {
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
 import { vReveal } from "../composables/useScrollReveal.js";
-import { softwareApplicationSchema } from "../seo/schema.js";
+import { organizationSchema, websiteSchema, faqPageSchema, softwareApplicationSchema } from "../seo/schema.js";
 import { PRICING_PLANS } from "../constants/pricing.js";
 import MarketingHeader from "../components/marketing/MarketingHeader.vue";
 import MarketingFooter from "../components/marketing/MarketingFooter.vue";
@@ -195,11 +195,23 @@ function scrollToHowItWorks() {
   document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+const faq = [
+  { key: "timestamps" },
+  { key: "whatToPaste" },
+  { key: "followUp" },
+  { key: "dataPrivate" },
+];
+
+const faqSchemaItems = faq.map((f) => ({
+  question: t(`landing.faq.${f.key}.q`),
+  answer: t(`landing.faq.${f.key}.a`),
+}));
+
 useSeoMeta({
   title: t("seo.landing.title"),
   description: t("seo.landing.description"),
   canonicalPath: "/",
-  structuredData: [softwareApplicationSchema(PRICING_PLANS)],
+  structuredData: [organizationSchema(), websiteSchema(), softwareApplicationSchema(PRICING_PLANS), faqPageSchema(faqSchemaItems)],
 });
 
 // Two-tone (primary/accent) instead of a different hue per card — the same
@@ -224,12 +236,5 @@ const testimonials = [
   { key: "ana", name: "Ana K.", initials: "AK" },
   { key: "marko", name: "Marko P.", initials: "MP" },
   { key: "ivana", name: "Ivana T.", initials: "IT" },
-];
-
-const faq = [
-  { key: "timestamps" },
-  { key: "whatToPaste" },
-  { key: "followUp" },
-  { key: "dataPrivate" },
 ];
 </script>
