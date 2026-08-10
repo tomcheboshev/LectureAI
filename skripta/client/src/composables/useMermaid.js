@@ -2,6 +2,28 @@
 // hundreds of KB) — loaded lazily so a study package with zero diagrams
 // never pays for it, instead of bundling it directly into every visit to
 // StudyPackagePage.
+
+// Mermaid's flowchart grammar reserves `|` for edge-label syntax
+// (A -->|Yes| B) — an unquoted `|` (or other special character) inside a
+// node's square-bracket label breaks its parser. AI-generated diagrams
+// occasionally produce labels like `Tape[Tape Cells: ... | 0 | 1 | ...]`
+// that trip this. Quoting an already-safe label is a no-op for Mermaid's
+// parser, so this runs unconditionally on every unquoted square-bracket
+// node label (`Id[label]`, no space between id and bracket — this is
+// deliberately narrow: it does NOT touch `subgraph Id [Title]` syntax,
+// which has a space before the bracket and is a different construct) —
+// closing off the whole class of "special character in a node label"
+// failures, not just the pipe-character instance that was reported.
+const UNQUOTED_NODE_LABEL_RE = /(\w+)\[([^[\]]+)\]/g;
+
+export function quoteUnsafeNodeLabels(code) {
+  return code.replace(UNQUOTED_NODE_LABEL_RE, (full, id, label) => {
+    if (label.startsWith('"') && label.endsWith('"')) return full; // already quoted, leave as-is
+    const escaped = label.replace(/"/g, '\\"');
+    return `${id}["${escaped}"]`;
+  });
+}
+
 let mermaidPromise = null;
 function loadMermaid() {
   if (!mermaidPromise) {
@@ -30,7 +52,7 @@ let renderSeq = 0;
 export async function renderMermaidToSvg(code) {
   const mermaid = await loadMermaid();
   const id = `mermaid-${Date.now()}-${renderSeq++}`;
-  const { svg } = await mermaid.render(id, code.trim());
+  const { svg } = await mermaid.render(id, quoteUnsafeNodeLabels(code.trim()));
   return svg;
 }
 
