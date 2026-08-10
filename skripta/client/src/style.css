@@ -450,14 +450,14 @@ h1, h2, h3, h4 {
    solid, higher-opacity "marker pen" fill, a different visual DIMENSION from bold-as-color-only, not a
    new hue (still one primary accent, per STUDY_NOTES_SPEC.md §7). */
 mark.hl {
-  background: color-mix(in srgb, var(--color-primary) 30%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 42%, transparent);
   color: inherit;
   border-radius: 0.25em;
   padding: 0.05em 0.3em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 40%, transparent); color: var(--color-ink-dark); }
+.dark mark.hl { background: color-mix(in srgb, var(--color-primary) 52%, transparent); color: var(--color-ink-dark); }
 
 /* Numbered steps (algorithms_or_processes) — NumberedSteps.vue. */
 .numbered-steps { list-style: none; padding: 0; margin: 0.8em 0; }
