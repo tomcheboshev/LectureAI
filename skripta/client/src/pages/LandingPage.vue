@@ -100,6 +100,40 @@
       </div>
     </section>
 
+    <!-- See it in action -->
+    <section class="max-w-6xl mx-auto px-6 py-24 sm:py-32">
+      <div v-reveal class="text-center mb-14">
+        <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.seeInAction.heading") }}</h2>
+        <p class="text-white/45 max-w-xl mx-auto">{{ t("landing.seeInAction.subheading") }}</p>
+      </div>
+      <div class="grid lg:grid-cols-2 gap-5">
+        <div v-reveal class="lg:row-span-2 rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6">
+          <p class="text-xs font-semibold text-cyan-300 mb-3">{{ t("landing.seeInAction.quizLabel") }}</p>
+          <h3 class="text-lg font-display font-bold mb-4">{{ t("landing.seeInAction.quizQuestion") }}</h3>
+          <div class="flex flex-col gap-2.5 mb-4">
+            <div class="text-left px-4 py-3 rounded-xl border-2 border-success/40 bg-success/5 text-success text-sm font-medium">{{ t("landing.seeInAction.quizOptionCorrect") }}</div>
+            <div class="text-left px-4 py-3 rounded-xl border-2 border-white/10 text-white/50 text-sm font-medium">{{ t("landing.seeInAction.quizOptionWrong") }}</div>
+          </div>
+          <p class="text-sm text-white/50">{{ t("landing.seeInAction.quizExplanation") }}</p>
+        </div>
+
+        <div v-reveal="80" class="rounded-2xl bg-surface-dark border-2 border-white/20 shadow-[4px_4px_0_var(--color-primary)] p-6">
+          <p class="text-xs font-semibold text-indigo-300 mb-3">{{ t("landing.seeInAction.flashcardLabel") }}</p>
+          <p class="text-base font-semibold mb-1.5">{{ t("landing.seeInAction.flashcardTerm") }}</p>
+          <p class="text-sm text-white/45">{{ t("landing.seeInAction.flashcardDef") }}</p>
+        </div>
+
+        <div v-reveal="160" class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6">
+          <p class="text-xs font-semibold text-cyan-300 mb-3">{{ t("landing.seeInAction.pathLabel") }}</p>
+          <div class="flex items-center gap-2 mb-2">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center border-2 border-primary bg-primary/10 text-primary font-mono text-xs font-bold">3</span>
+            <p class="text-sm font-semibold">{{ t("landing.seeInAction.pathLevel") }}</p>
+          </div>
+          <p class="text-sm text-white/45">{{ t("landing.seeInAction.pathHint") }}</p>
+        </div>
+      </div>
+    </section>
+
     <!-- FAQ -->
     <section id="faq" class="max-w-3xl mx-auto px-6 py-24 sm:py-32">
       <h2 v-reveal class="font-display font-bold text-3xl sm:text-4xl mb-10 text-center">{{ t("landing.faq.heading") }}</h2>

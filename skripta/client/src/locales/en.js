@@ -118,8 +118,8 @@ export default {
   },
   seo: {
     landing: {
-      title: "LectureAI — Turn Any Lecture Into a Study Package",
-      description: "Paste a transcript or upload a recording and LectureAI generates chapter summaries, flashcards, quizzes, and interactive practice tasks — in minutes.",
+      title: "LectureAI - Turn Any Lecture Into a Study Package",
+      description: "Paste a transcript or upload a recording, and LectureAI generates chapter summaries, flashcards, quizzes, and interactive practice tasks in minutes.",
     },
     contact: {
       title: "Contact Us — LectureAI",
@@ -336,13 +336,6 @@ export default {
       subtitle: "Upload a PDF, slides, or a YouTube link. Get chapters, concepts, a quiz, flashcards, and a learning path built for you.",
       generateCta: "Generate my study kit",
       secondaryCta: "See how it works",
-      mockQuizLabel: "Quiz · 3/5",
-      mockQuizQuestion: "What does the halting problem prove?",
-      mockFlashcardLabel: "Flashcard",
-      mockFlashcardTerm: "Turing Machine",
-      mockFlashcardDef: "A mathematical model of computation…",
-      mockPathLabel: "Learning path",
-      mockPathText: "Level 3 unlocked. Two chapters to go for your streak badge.",
       trust: {
         noCard: "No credit card required",
         privacy: "Your files stay private, never shared",
@@ -365,6 +358,21 @@ export default {
       pasteTranscript: { title: "Upload your material", desc: "A PDF, slide deck, subtitle file, or a YouTube link. Any lecture, tutorial, or explanation." },
       aiBuilds: { title: "AI builds the kit", desc: "Chapters, notes, quiz, flashcards, and practice tasks, generated in under a minute." },
       studyYourWay: { title: "Study your way", desc: "Read, quiz yourself, flip flashcards, or work through the practice tasks at your own pace." },
+    },
+    seeInAction: {
+      heading: "See it in action",
+      subheading: "A real quiz question, a real flashcard, a real level from the learning path.",
+      quizLabel: "Quiz",
+      quizQuestion: "What does the halting problem prove?",
+      quizOptionCorrect: "No algorithm can decide, for every program, whether it halts.",
+      quizOptionWrong: "Every program eventually halts given enough time.",
+      quizExplanation: "Correct — Turing proved no general algorithm can solve this for all program/input pairs.",
+      flashcardLabel: "Flashcard",
+      flashcardTerm: "Turing Machine",
+      flashcardDef: "A mathematical model of computation that manipulates symbols on a tape according to a set of rules.",
+      pathLabel: "Learning path",
+      pathLevel: "Level 3",
+      pathHint: "Two chapters to go for your streak badge.",
     },
     faq: {
       heading: "Frequently asked questions",
