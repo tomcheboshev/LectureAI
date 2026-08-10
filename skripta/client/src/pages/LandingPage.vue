@@ -97,7 +97,7 @@
         <p class="text-white/45">{{ t("landing.howItWorks.subheading") }}</p>
       </div>
       <div class="relative grid sm:grid-cols-3 gap-8">
-        <div v-reveal="60" class="hidden sm:block absolute top-6 left-[calc(16.66%+1.5rem)] right-[calc(16.66%+1.5rem)] h-px bg-gradient-to-r from-primary/40 via-accent/40 to-primary/40"></div>
+        <div v-reveal="60" class="hidden sm:block absolute top-6 left-[16.66%] right-[16.66%] h-px bg-gradient-to-r from-primary/40 via-accent/40 to-primary/40"></div>
         <div v-for="(s, i) in steps" :key="s.key" v-reveal="i * 120" class="relative text-center">
           <div class="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-primary to-accent text-white font-display font-bold flex items-center justify-center mb-4 shadow-lg shadow-primary/20 animate-pulse-glow">
             {{ i + 1 }}
