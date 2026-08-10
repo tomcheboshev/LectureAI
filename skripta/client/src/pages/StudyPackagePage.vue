@@ -169,30 +169,23 @@
                        whole chapter body shares ONE reading width so the page reads as one
                        consistent column instead of alternating narrow prose / full-bleed
                        boxes. Only common_mistakes, memory_trick, and exam_tip stay as colored
-                       InfoCard callouts — the genuinely alert-worthy fields. key_idea/
-                       easy_explanation/advanced_explanation/real_world_analogy render via
-                       ChapterField as plain typographic sections (label + paragraph, no box,
-                       no extra hue) and formulas render via FormulaBlock, a neutral card
-                       instead of a colored InfoCard — hierarchy through type and spacing, not
-                       through competing accent colors. Width fills the column (no max-w-[75ch]
-                       clamp) so it doesn't stop short of the available reading area on wide
-                       viewports. -->
+                       InfoCard callouts — the genuinely alert-worthy fields. key_idea renders
+                       as a plain typographic lead-in (no box, no extra hue) and formulas
+                       render via FormulaBlock, a neutral card instead of a colored InfoCard —
+                       hierarchy through type and spacing, not through competing accent colors.
+                       Width fills the column (no max-w-[75ch] clamp) so it doesn't stop short
+                       of the available reading area on wide viewports. -->
                   <div v-for="(c, ci) in group.chapters" :key="ci" :id="`chapter-${pkg.summary.indexOf(c)}`" class="relative scroll-mt-24">
                     <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-primary ring-4 ring-primary/15"></span>
 
-                    <div class="xl:flex xl:items-start xl:gap-10">
-                      <div class="chapter-reading-column">
+                    <div class="chapter-reading-column">
                         <ChapterHeader :index="pkg.summary.indexOf(c)" :title="c.topic_title" />
 
                         <p v-if="c.key_idea" class="text-base font-semibold text-slate-900 dark:text-white mb-4 leading-relaxed rich-content-block" v-html="renderLatexText(c.key_idea)"></p>
 
-                        <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description, { idPrefix: `chapter-${pkg.summary.indexOf(c)}-` })" @click="onCodeBlockClick"></div>
+                        <div class="rich-content-block text-base text-slate-700 dark:text-slate-200 mb-4" v-html="renderMarkdown(c.description)" @click="onCodeBlockClick"></div>
 
-                        <ChapterField :label="t('studyPackage.chapter.easyExplanation')" :text="c.easy_explanation" />
-                        <ChapterField :label="t('studyPackage.chapter.advancedExplanation')" :text="c.advanced_explanation" />
-                        <ChapterField :label="t('studyPackage.chapter.realWorldAnalogy')" :text="c.real_world_analogy" variant="analogy" />
-
-                        <div v-if="c.formulas?.length" :id="`chapter-${pkg.summary.indexOf(c)}-formulas`" class="flex flex-col gap-1 mb-4">
+                        <div v-if="c.formulas?.length" class="flex flex-col gap-1 mb-4">
                           <FormulaBlock v-for="(f, fi) in c.formulas" :key="fi" :formula="f" />
                         </div>
 
@@ -224,9 +217,9 @@
                           <RichContent :text="x" />
                         </div>
 
-                        <KeyTakeaways :id="`chapter-${pkg.summary.indexOf(c)}-key-takeaways`" :points="c.key_points" />
+                        <KeyTakeaways :points="c.key_points" />
 
-                        <InfoCard v-if="c.common_mistakes?.length" :id="`chapter-${pkg.summary.indexOf(c)}-common-mistakes`" variant="mistake" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3 mt-3">
+                        <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3 mt-3">
                           <ul class="list-disc list-inside space-y-1">
                             <li v-for="x in c.common_mistakes" :key="x" v-html="renderLatexText(x)"></li>
                           </ul>
@@ -239,9 +232,6 @@
                         <InfoCard v-if="c.exam_tip" variant="exam" :title="t('studyPackage.chapter.examTip')">
                           <p v-html="renderLatexText(c.exam_tip)"></p>
                         </InfoCard>
-                      </div>
-
-                      <ChapterToc class="hidden xl:block xl:w-48 shrink-0" :sections="chapterTocSections(c, pkg.summary.indexOf(c))" />
                     </div>
                   </div>
                 </div>
@@ -497,7 +487,7 @@ import { useToastStore } from "../stores/toast.js";
 import { useAuthStore } from "../stores/auth.js";
 import { downloadMarkdown, downloadJson, openPrintView } from "../composables/useExport.js";
 import { renderLatexText, renderBlockFormula } from "../composables/useLatex.js";
-import { renderMarkdown, extractHeadingSections } from "../composables/useMarkdown.js";
+import { renderMarkdown } from "../composables/useMarkdown.js";
 import { scoreAnswer } from "../composables/useAnswerChecking.js";
 import { useI18n } from "../composables/useI18n.js";
 import { useClickOutside } from "../composables/useClickOutside.js";
@@ -511,12 +501,10 @@ import YouTubePlayer from "../components/YouTubePlayer.vue";
 import RichContent from "../components/RichContent.vue";
 import CodeExample from "../components/CodeExample.vue";
 import ChapterHeader from "../components/ChapterHeader.vue";
-import ChapterField from "../components/ChapterField.vue";
 import FormulaBlock from "../components/FormulaBlock.vue";
 import ExampleBlock from "../components/ExampleBlock.vue";
 import NumberedSteps from "../components/NumberedSteps.vue";
 import KeyTakeaways from "../components/KeyTakeaways.vue";
-import ChapterToc from "../components/ChapterToc.vue";
 import LearningPathMap from "../components/LearningPathMap.vue";
 import GenerationExperience from "../components/generation/GenerationExperience.vue";
 import Modal from "../components/ui/Modal.vue";
@@ -553,23 +541,6 @@ const { onCodeBlockClick } = useCodeCopy();
 const ASSESSMENT_TAB_IDS = ["quiz", "flashcards", "practice", "truefalse"];
 function isAssessmentTab(id) {
   return ASSESSMENT_TAB_IDS.includes(id);
-}
-
-// Builds ChapterToc's sections prop for one chapter: every ##/### heading
-// in its description, plus fixed anchors for the dedicated fields that
-// have their own id in the template below (Formulas, Common Mistakes, Key
-// Takeaways) when the chapter actually has that field populated. Inline
-// ```definition fences are intentionally NOT included — a fence can appear
-// anywhere in the description at arbitrary, possibly repeated positions,
-// so there's no single unambiguous anchor point for it the way there is
-// for the other three.
-function chapterTocSections(c, index) {
-  const prefix = `chapter-${index}-`;
-  const sections = extractHeadingSections(c.description, prefix);
-  if (c.formulas?.length) sections.push({ id: `${prefix}formulas`, label: t("studyPackage.chapter.formulasLabel") });
-  if (c.common_mistakes?.length) sections.push({ id: `${prefix}common-mistakes`, label: t("studyPackage.chapter.commonMistakes") });
-  if (c.key_points?.length) sections.push({ id: `${prefix}key-takeaways`, label: t("studyPackage.chapter.keyTakeaways") });
-  return sections;
 }
 
 const tabs = [
