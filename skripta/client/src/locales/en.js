@@ -118,8 +118,8 @@ export default {
   },
   seo: {
     landing: {
-      title: "LectureAI - Turn Any Lecture Into a Study Package",
-      description: "Paste a transcript or upload a recording, and LectureAI generates chapter summaries, flashcards, quizzes, and interactive practice tasks in minutes.",
+      title: "LectureAI — Turn Any Lecture Into a Study Package",
+      description: "Paste a transcript or upload a recording and LectureAI generates chapter summaries, flashcards, quizzes, and interactive practice tasks — in minutes.",
     },
     contact: {
       title: "Contact Us — LectureAI",
@@ -350,7 +350,7 @@ export default {
       autoQuiz: { title: "Auto-generated quiz", desc: "5 multiple-choice questions with instant feedback and explanations." },
       flashcards: { title: "Flashcards", desc: "Flip-to-reveal flashcards you can shuffle and review." },
       practiceTasks: { title: "Practice tasks", desc: "Easy, medium and hard tasks — type your answer and get instant, deterministic feedback." },
-      learningPath: { title: "Gamified learning path", desc: "Every chapter is a level — unlock the next one, earn XP, and see your progress at a glance." },
+      learningPath: { title: "Gamified learning path", desc: "Every chapter is a level — unlock the next one, earn XP, and see your progress at a glance.", levelsLabel: "Level 2 of 4" },
     },
     howItWorks: {
       heading: "How it works",

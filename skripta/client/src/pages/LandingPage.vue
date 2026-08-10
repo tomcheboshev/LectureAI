@@ -14,7 +14,7 @@
     <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 overflow-hidden">
       <div class="absolute inset-0 -z-10">
         <GenerationBackground :progress="55" :intensity="heroIntensity" />
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--color-canvas-dark)_75%)]"></div>
+        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#05070f_75%)]"></div>
       </div>
 
       <div class="grid lg:grid-cols-[1.1fr_1fr] items-center gap-10">
@@ -73,7 +73,7 @@
           :key="f.key"
           v-reveal="i * 80"
           class="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] p-6 hover:-translate-y-1 hover:border-cyan-400/25 hover:shadow-[0_0_32px_-8px_rgba(34,211,238,0.25)] transition flex flex-col"
-          :class="f.featured ? 'lg:col-span-2 lg:row-span-2 justify-center' : ''"
+          :class="f.featured ? 'lg:col-span-2 lg:row-span-2 lg:justify-center' : ''"
         >
           <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-4" :class="f.tint">
             <component :is="f.icon" class="w-5.5 h-5.5" :class="f.color" />
@@ -82,9 +82,10 @@
           <p class="text-sm text-white/45" :class="f.featured ? 'max-w-sm mb-5' : ''">{{ t(`landing.features.${f.key}.desc`) }}</p>
 
           <div v-if="f.featured" class="flex items-center gap-2">
-            <span v-for="n in 4" :key="n" class="w-7 h-7 rounded-full flex items-center justify-center border-2 font-mono text-[11px] font-bold" :class="n <= 2 ? 'border-primary bg-primary/10 text-primary' : 'border-white/10 text-white/30'">{{ n }}</span>
-            <span class="flex-1 h-0.5 bg-white/10 mx-1"></span>
-            <span class="text-[11px] text-white/35 font-mono">4 levels</span>
+            <div class="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div class="h-full w-1/2 rounded-full bg-gradient-to-r from-primary to-accent"></div>
+            </div>
+            <span class="text-[11px] text-white/35 font-mono shrink-0">{{ t("landing.features.learningPath.levelsLabel") }}</span>
           </div>
         </div>
       </div>
@@ -119,15 +120,15 @@
           <p class="text-xs font-semibold text-cyan-300 mb-3">{{ t("landing.seeInAction.quizLabel") }}</p>
           <h3 class="text-lg font-display font-bold mb-4">{{ t("landing.seeInAction.quizQuestion") }}</h3>
           <div class="flex flex-col gap-2.5 mb-4">
-            <div class="text-left px-4 py-3 rounded-xl border-2 border-success/40 bg-success/5 text-success text-sm font-medium">{{ t("landing.seeInAction.quizOptionCorrect") }}</div>
+            <div class="text-left px-4 py-3 rounded-xl border-2 border-success bg-success/10 text-success text-sm font-medium">{{ t("landing.seeInAction.quizOptionCorrect") }}</div>
             <div class="text-left px-4 py-3 rounded-xl border-2 border-white/10 text-white/50 text-sm font-medium">{{ t("landing.seeInAction.quizOptionWrong") }}</div>
           </div>
-          <p class="text-sm text-white/50">{{ t("landing.seeInAction.quizExplanation") }}</p>
+          <div class="rounded-xl border-2 border-success/40 bg-success/5 text-success text-sm leading-relaxed p-4">{{ t("landing.seeInAction.quizExplanation") }}</div>
         </div>
 
         <div v-reveal="80" class="rounded-2xl bg-surface-dark border-2 border-white/20 shadow-[4px_4px_0_var(--color-primary)] p-6">
           <p class="text-xs font-semibold text-indigo-300 mb-3">{{ t("landing.seeInAction.flashcardLabel") }}</p>
-          <p class="text-base font-semibold mb-1.5">{{ t("landing.seeInAction.flashcardTerm") }}</p>
+          <h3 class="text-base font-semibold mb-1.5">{{ t("landing.seeInAction.flashcardTerm") }}</h3>
           <p class="text-sm text-white/45">{{ t("landing.seeInAction.flashcardDef") }}</p>
         </div>
 
@@ -135,7 +136,7 @@
           <p class="text-xs font-semibold text-cyan-300 mb-3">{{ t("landing.seeInAction.pathLabel") }}</p>
           <div class="flex items-center gap-2 mb-2">
             <span class="w-7 h-7 rounded-full flex items-center justify-center border-2 border-primary bg-primary/10 text-primary font-mono text-xs font-bold">3</span>
-            <p class="text-sm font-semibold">{{ t("landing.seeInAction.pathLevel") }}</p>
+            <h3 class="text-sm font-semibold">{{ t("landing.seeInAction.pathLevel") }}</h3>
           </div>
           <p class="text-sm text-white/45">{{ t("landing.seeInAction.pathHint") }}</p>
         </div>
