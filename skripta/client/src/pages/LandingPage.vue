@@ -11,49 +11,36 @@
 
     <main>
     <!-- Hero -->
-    <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center overflow-hidden">
+    <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 overflow-hidden">
       <div class="absolute inset-0 -z-10">
         <GenerationBackground :progress="55" :intensity="heroIntensity" />
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#05070f_75%)]"></div>
+        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,var(--color-canvas-dark)_75%)]"></div>
       </div>
 
-      <span class="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/20 bg-cyan-400/5 text-cyan-300 text-xs font-semibold px-3 py-1 mb-6 animate-fade-up">
-        <SparklesIcon class="w-3.5 h-3.5" /> {{ t("landing.hero.badge") }}
-      </span>
-      <h1 class="font-display font-extrabold text-4xl sm:text-display-2xl leading-[1.05] tracking-tight mb-6 animate-fade-up" style="animation-delay:.05s">
-        {{ t("landing.hero.titleLine1") }}
-        <span class="bg-gradient-to-r from-primary via-cyan-400 to-accent bg-clip-text text-transparent">{{ t("landing.hero.titleHighlight") }}</span>
-      </h1>
-      <p class="text-lg text-white/50 max-w-2xl mx-auto mb-10 animate-fade-up" style="animation-delay:.1s">
-        {{ t("landing.hero.subtitle") }}
-      </p>
-      <div class="flex flex-wrap items-center justify-center gap-3 animate-fade-up" style="animation-delay:.15s">
-        <button class="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary/30 hover:bg-primary-hover hover:-translate-y-0.5 transition" @click="router.push('/new')">
-          {{ t("landing.hero.generateCta") }} <ArrowRightIcon class="w-5 h-5" />
-        </button>
-        <button class="inline-flex items-center gap-2 rounded-xl border border-white/15 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/5 transition" @click="scrollToHowItWorks">
-          {{ t("landing.hero.secondaryCta") }}
-        </button>
-      </div>
+      <div class="grid lg:grid-cols-[1.1fr_1fr] items-center gap-10">
+        <div class="text-left">
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/20 bg-cyan-400/5 text-cyan-300 text-xs font-semibold px-3 py-1 mb-6 animate-fade-up">
+            <SparklesIcon class="w-3.5 h-3.5" /> {{ t("landing.hero.badge") }}
+          </span>
+          <h1 class="font-display font-extrabold text-4xl sm:text-display-2xl leading-[1.05] tracking-tight mb-6 animate-fade-up" style="animation-delay:.05s">
+            {{ t("landing.hero.titleLine1") }}
+            <span class="bg-gradient-to-r from-primary via-cyan-400 to-accent bg-clip-text text-transparent">{{ t("landing.hero.titleHighlight") }}</span>
+          </h1>
+          <p class="text-lg text-white/50 max-w-xl mb-10 animate-fade-up" style="animation-delay:.1s">
+            {{ t("landing.hero.subtitle") }}
+          </p>
+          <div class="flex flex-wrap items-center gap-3 animate-fade-up" style="animation-delay:.15s">
+            <button class="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary/30 hover:bg-primary-hover hover:-translate-y-0.5 transition" @click="router.push('/new')">
+              {{ t("landing.hero.generateCta") }} <ArrowRightIcon class="w-5 h-5" />
+            </button>
+            <button class="inline-flex items-center gap-2 rounded-xl border border-white/15 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/5 transition" @click="scrollToHowItWorks">
+              {{ t("landing.hero.secondaryCta") }}
+            </button>
+          </div>
+        </div>
 
-      <!-- floating mock cards — deliberately desynced (independent rotation + stagger)
-           so the trio reads as three live pieces of a real product, not one animated
-           unit. Flashcard mock borrows FlashcardDeck.vue's actual border/shadow
-           treatment (border-2 + offset shadow) since it's previewing that exact
-           component, not a generic glass card like its neighbors. -->
-      <div class="relative mt-20 max-w-4xl mx-auto hidden md:block h-64">
-        <div class="absolute left-0 top-6 w-56 -rotate-1 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] shadow-xl p-4 text-left animate-float">
-          <p class="text-xs font-semibold text-cyan-300 mb-1">{{ t("landing.hero.mockQuizLabel") }}</p>
-          <p class="text-sm font-medium text-white/85">{{ t("landing.hero.mockQuizQuestion") }}</p>
-        </div>
-        <div class="absolute right-0 top-0 w-60 rotate-1 rounded-2xl bg-surface-dark border-2 border-white/20 shadow-[4px_4px_0_var(--color-primary)] p-4 text-left animate-float" style="animation-delay:1.4s">
-          <p class="text-xs font-semibold text-indigo-300 mb-1">{{ t("landing.hero.mockFlashcardLabel") }}</p>
-          <p class="text-sm font-medium text-white/85">{{ t("landing.hero.mockFlashcardTerm") }}</p>
-          <p class="text-xs text-white/40 mt-1">{{ t("landing.hero.mockFlashcardDef") }}</p>
-        </div>
-        <div class="absolute left-1/2 -translate-x-1/2 bottom-0 w-64 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] shadow-xl p-4 text-left animate-float" style="animation-delay:0.7s">
-          <p class="text-xs font-semibold text-cyan-300 mb-1">{{ t("landing.hero.mockPathLabel") }}</p>
-          <p class="text-sm text-white/60">{{ t("landing.hero.mockPathText") }}</p>
+        <div class="relative h-56 sm:h-72 lg:h-96" aria-hidden="true">
+          <AiCore :progress="72" state="generating" />
         </div>
       </div>
     </section>
@@ -161,6 +148,7 @@ import { PRICING_PLANS } from "../constants/pricing.js";
 import MarketingHeader from "../components/marketing/MarketingHeader.vue";
 import MarketingFooter from "../components/marketing/MarketingFooter.vue";
 import GenerationBackground from "../components/generation/GenerationBackground.vue";
+import AiCore from "../components/generation/AiCore.vue";
 
 const router = useRouter();
 const { t } = useI18n();
