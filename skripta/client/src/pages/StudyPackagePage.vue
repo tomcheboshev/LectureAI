@@ -143,10 +143,6 @@
           <!-- SUMMARY -->
           <div v-show="tab === 'summary'" class="flex flex-col gap-5">
             <YouTubePlayer v-if="youtubeVideoId" :video-id="youtubeVideoId" />
-            <div class="rounded-2xl border border-slate-200 dark:border-border-dark p-6">
-              <h3 class="font-display font-bold text-lg mb-3">{{ t("studyPackage.summary.fullSummaryTitle") }}</h3>
-              <div class="rich-content-block text-slate-600 dark:text-slate-300 text-base" v-html="renderMarkdown(pkg.full_lecture_summary)" @click="onCodeBlockClick"></div>
-            </div>
             <div class="flex items-center justify-between">
               <h3 class="font-display font-bold text-xl">{{ t("studyPackage.summary.chaptersTitle") }}</h3>
               <RegenerateButton :package-id="pkg._id" section="summary" @regenerated="(d) => (pkg.summary = d.summary)" />
