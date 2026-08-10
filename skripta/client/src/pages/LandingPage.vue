@@ -13,7 +13,7 @@
     <!-- Hero -->
     <section class="relative max-w-6xl mx-auto px-6 pt-20 pb-24 text-center overflow-hidden">
       <div class="absolute inset-0 -z-10">
-        <GenerationBackground :progress="55" :intensity="1.7" />
+        <GenerationBackground :progress="55" :intensity="heroIntensity" />
         <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#05070f_75%)]"></div>
       </div>
 
@@ -31,18 +31,22 @@
         <button class="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-primary/30 hover:bg-primary-hover hover:-translate-y-0.5 transition" @click="router.push('/new')">
           {{ t("landing.hero.generateCta") }} <ArrowRightIcon class="w-5 h-5" />
         </button>
-        <button class="inline-flex items-center gap-2 rounded-xl border border-white/15 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/5 transition" @click="router.push('/dashboard')">
-          {{ t("landing.hero.viewDashboard") }}
+        <button class="inline-flex items-center gap-2 rounded-xl border border-white/15 px-6 py-3.5 text-base font-semibold text-white hover:bg-white/5 transition" @click="scrollToHowItWorks">
+          {{ t("landing.hero.secondaryCta") }}
         </button>
       </div>
 
-      <!-- floating mock cards -->
+      <!-- floating mock cards — deliberately desynced (independent rotation + stagger)
+           so the trio reads as three live pieces of a real product, not one animated
+           unit. Flashcard mock borrows FlashcardDeck.vue's actual border/shadow
+           treatment (border-2 + offset shadow) since it's previewing that exact
+           component, not a generic glass card like its neighbors. -->
       <div class="relative mt-20 max-w-4xl mx-auto hidden md:block h-64">
-        <div class="absolute left-0 top-6 w-56 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] shadow-xl p-4 text-left animate-float">
+        <div class="absolute left-0 top-6 w-56 -rotate-1 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] shadow-xl p-4 text-left animate-float">
           <p class="text-xs font-semibold text-cyan-300 mb-1">{{ t("landing.hero.mockQuizLabel") }}</p>
           <p class="text-sm font-medium text-white/85">{{ t("landing.hero.mockQuizQuestion") }}</p>
         </div>
-        <div class="absolute right-0 top-0 w-60 rounded-2xl bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] shadow-xl p-4 text-left animate-float" style="animation-delay:1.4s">
+        <div class="absolute right-0 top-0 w-60 rotate-1 rounded-2xl bg-surface-dark border-2 border-white/20 shadow-[4px_4px_0_var(--color-primary)] p-4 text-left animate-float" style="animation-delay:1.4s">
           <p class="text-xs font-semibold text-indigo-300 mb-1">{{ t("landing.hero.mockFlashcardLabel") }}</p>
           <p class="text-sm font-medium text-white/85">{{ t("landing.hero.mockFlashcardTerm") }}</p>
           <p class="text-xs text-white/40 mt-1">{{ t("landing.hero.mockFlashcardDef") }}</p>
@@ -51,6 +55,20 @@
           <p class="text-xs font-semibold text-cyan-300 mb-1">{{ t("landing.hero.mockPathLabel") }}</p>
           <p class="text-sm text-white/60">{{ t("landing.hero.mockPathText") }}</p>
         </div>
+      </div>
+    </section>
+
+    <!-- Trust strip — sits directly under the hero, not inside it (a trust
+         micro-strip crammed into the hero itself competes with the primary CTA
+         for the first glance). No usage/customer-count stat: this product has
+         no real production traffic numbers to honestly cite yet, so this only
+         states things that are true today rather than inventing a "12,000+
+         students" figure. -->
+    <section class="max-w-4xl mx-auto px-6 pb-16">
+      <div v-reveal class="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm text-white/45">
+        <span class="inline-flex items-center gap-2"><CreditCardIcon class="w-4 h-4 text-cyan-400/70" />{{ t("landing.hero.trust.noCard") }}</span>
+        <span class="inline-flex items-center gap-2"><ShieldCheckIcon class="w-4 h-4 text-cyan-400/70" />{{ t("landing.hero.trust.privacy") }}</span>
+        <span class="inline-flex items-center gap-2"><CheckCircleIcon class="w-4 h-4 text-cyan-400/70" />{{ t("landing.hero.trust.freePlan") }}</span>
       </div>
     </section>
 
@@ -79,7 +97,7 @@
     </section>
 
     <!-- How it works -->
-    <section id="how-it-works" class="max-w-5xl mx-auto px-6 py-24 sm:py-32">
+    <section id="how-it-works" class="max-w-5xl mx-auto px-6 py-24 sm:py-32 scroll-mt-20">
       <div v-reveal class="text-center mb-14">
         <h2 class="font-display font-bold text-3xl sm:text-4xl mb-3">{{ t("landing.howItWorks.heading") }}</h2>
         <p class="text-white/45">{{ t("landing.howItWorks.subheading") }}</p>
@@ -152,6 +170,7 @@ import {
   ArrowRightIcon, SparklesIcon, ChevronDownIcon,
   BookOpenIcon, AcademicCapIcon, MapIcon,
   RectangleStackIcon, ClipboardDocumentCheckIcon, ListBulletIcon,
+  CreditCardIcon, ShieldCheckIcon, CheckCircleIcon,
 } from "@heroicons/vue/24/outline";
 import { useI18n } from "../composables/useI18n.js";
 import { useSeoMeta } from "../composables/useSeoMeta.js";
@@ -164,6 +183,17 @@ import GenerationBackground from "../components/generation/GenerationBackground.
 
 const router = useRouter();
 const { t } = useI18n();
+
+// Read once at setup, not kept in sync with live resize — the particle field
+// doesn't need to react to a mid-session viewport change, just start at a
+// weight appropriate to mobile (perf + motion-sensitivity) vs. desktop
+// (bumped from the Generation Experience's own 1.7 baseline since the hero
+// can afford to be more eye-catching than an in-progress screen).
+const heroIntensity = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? 1.1 : 2;
+
+function scrollToHowItWorks() {
+  document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 useSeoMeta({
   title: t("seo.landing.title"),
