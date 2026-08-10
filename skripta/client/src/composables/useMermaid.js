@@ -27,20 +27,7 @@ export function quoteUnsafeNodeLabels(code) {
 let mermaidPromise = null;
 function loadMermaid() {
   if (!mermaidPromise) {
-    mermaidPromise = import("mermaid").then((m) => {
-      const mermaid = m.default;
-      // Without suppressErrorRendering, mermaid.render() does NOT reject on
-      // invalid diagram syntax — it resolves successfully with an SVG
-      // containing its own built-in "Syntax error in text" error graphic
-      // (the bomb icon), which MermaidDiagram.vue's try/catch never sees
-      // because nothing actually threw. That error graphic then gets
-      // rendered as if it were a real diagram instead of falling through to
-      // this app's own clean fallback (the raw code in a styled box). This
-      // flag makes render() throw for real on invalid syntax, which is what
-      // the catch block was always written to expect.
-      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict", suppressErrorRendering: true });
-      return mermaid;
-    });
+    mermaidPromise = import("mermaid").then((m) => m.default);
   }
   return mermaidPromise;
 }
@@ -48,9 +35,35 @@ function loadMermaid() {
 let renderSeq = 0;
 
 // Renders one Mermaid diagram to an SVG string. Each call gets a unique id
-// (mermaid's own render() requires one and reuses stale DOM state otherwise)
-export async function renderMermaidToSvg(code) {
+// (mermaid's own render() requires one and reuses stale DOM state otherwise).
+//
+// isDark selects Mermaid's own "dark" vs "neutral" theme to match the
+// app's current light/dark mode — mermaid.initialize() is safe to call
+// repeatedly to reconfigure global settings, and doing it here (right
+// before every render, not once at module load) is what lets a diagram
+// that was rendered in light mode come out correctly themed if the user
+// later toggles dark mode and the caller re-renders (see
+// MermaidDiagram.vue's watcher). Previously this was set ONCE to a fixed
+// "neutral" (light) theme at first import and never revisited — every
+// Mermaid diagram in the app was light-themed regardless of the
+// surrounding page's dark/light state.
+//
+// suppressErrorRendering: without it, mermaid.render() does NOT reject on
+// invalid diagram syntax — it resolves successfully with an SVG containing
+// its own built-in "Syntax error in text" error graphic (the bomb icon),
+// which the caller's try/catch never sees because nothing actually threw.
+// That error graphic then gets rendered as if it were a real diagram
+// instead of falling through to this app's own clean fallback (the raw
+// code in a styled box). This flag makes render() throw for real on
+// invalid syntax, which is what the catch block is written to expect.
+export async function renderMermaidToSvg(code, isDark) {
   const mermaid = await loadMermaid();
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: isDark ? "dark" : "neutral",
+    securityLevel: "strict",
+    suppressErrorRendering: true,
+  });
   const id = `mermaid-${Date.now()}-${renderSeq++}`;
   const { svg } = await mermaid.render(id, quoteUnsafeNodeLabels(code.trim()));
   return svg;
