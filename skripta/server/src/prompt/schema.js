@@ -22,6 +22,9 @@ export const CHAPTER_CORE_FIELDS = `"topic_title": "String",
       "diagrams_or_tables_explained": [
         "String (If an automaton/machine is described, provide a markdown transition table AND a clean valid Mermaid.js graph code block wrapped in \`\`\`mermaid so the web app can render it visually)"
       ],
+      "data_visualizations": [
+        { "type": "bar", "title": "String", "unit": "String (e.g. \\"%\\", \\"million people\\" — empty string if unitless)", "items": [ { "label": "String", "value": 0 } ] }
+      ],
       "code_explained": ["String (Logic, invariants, edge cases, time/space complexity)"],
       "code_examples": [ /* ONLY for genuinely programming/CS material with real code to walk through, see CODE EXAMPLES rule — empty array [] for every other chapter/subject */
         {

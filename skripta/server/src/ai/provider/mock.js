@@ -47,6 +47,7 @@ function makeChapter(i, { withSource = false, sourceIndex = 0, sourceTitle = nul
     algorithms_or_processes: [`Step 1 of mock chapter ${i + 1}.`, `Step 2 of mock chapter ${i + 1}.`],
     timeline_events: [],
     diagrams_or_tables_explained: [],
+    data_visualizations: [],
     code_explained: [],
     code_examples: [],
     examples: [`A fully worked example for mock chapter ${i + 1}.`],

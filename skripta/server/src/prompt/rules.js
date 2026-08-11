@@ -76,6 +76,12 @@ Populate a chapter's \`timeline_events\` array ONLY when its content is fundamen
 export const TIMELINE_RULES_COMPACT = `### TIMELINE EVENTS
 \`timeline_events\` — only for a chapter that's fundamentally a chronological sequence of dated real-world events (history, a product/discovery timeline); use \`algorithms_or_processes\` instead for step-by-step procedures/algorithms. Empty \`[]\` for most chapters. Each entry: \`period\` (real date/era from the source, never invented), \`title\`, \`description\` (1-3 sentences), listed in chronological order.`;
 
+export const DATA_VISUALIZATION_RULES = `### DATA VISUALIZATIONS
+Populate a chapter's \`data_visualizations\` array ONLY when the material contains a genuine quantitative comparison (a real statistic, measurement, or dataset from the source) that reads faster as a bar comparison than as a table — e.g. comparing population/output/percentage/frequency across a handful of categories. Never invent numbers to fill this field; leave it as an empty array \`[]\` whenever the source has no real quantitative comparison, or when the data is more naturally read as a table (more than two meaningful columns per row, or a non-numeric comparison) — prefer a Markdown table in \`diagrams_or_tables_explained\` in that case. Each entry: \`type\` is always \`"bar"\`; \`title\` names what's being compared; \`unit\` is the short unit label for the values (e.g. \`"%"\`, \`"million people"\`, or \`""\` if unitless); \`items\` is the list of \`{label, value}\` pairs being compared (the real numbers from the source, not estimates).`;
+
+export const DATA_VISUALIZATION_RULES_COMPACT = `### DATA VISUALIZATIONS
+\`data_visualizations\` — only for a genuine quantitative comparison from the source (real statistic/measurement/dataset) that reads faster as bars than a table; else \`[]\`. Never invent numbers. Prefer a Markdown table instead when the data has more than two meaningful columns or isn't numeric. Each entry: \`type: "bar"\`, \`title\`, \`unit\` (or \`""\`), \`items: [{label, value}]\` using real source numbers.`;
+
 // Runs first, silently, before any content is written. Downstream rules
 // (CODE_PLAYGROUND_RULE, ADAPTIVE_PRACTICE_RULE, DIAGRAM_RULES) all key off
 // this same classification. Only included in the TEACHING/TEACHING-synthesis

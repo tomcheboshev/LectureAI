@@ -8,6 +8,7 @@ import {
   sanitizeChapterImages,
   validateFormula,
   sanitizeChapterFormulas,
+  sanitizeChapterDataVisualizations,
 } from "./sectionValidators.js";
 
 describe("isNonEmptyString", () => {
@@ -212,5 +213,38 @@ describe("sanitizeChapterFormulas", () => {
 
   it("returns an empty array for non-array/empty input", () => {
     expect(sanitizeChapterFormulas(undefined, [])).toEqual([]);
+  });
+});
+
+describe("sanitizeChapterDataVisualizations", () => {
+  it("keeps a valid entry, normalizing type/unit and coercing numeric values", () => {
+    const input = [{ title: "Population by continent", unit: "million", items: [{ label: "Asia", value: 4700 }, { label: "Africa", value: "1400" }] }];
+    const warnings = [];
+    const result = sanitizeChapterDataVisualizations(input, warnings);
+    expect(result).toEqual([{ type: "bar", title: "Population by continent", unit: "million", items: [{ label: "Asia", value: 4700 }, { label: "Africa", value: 1400 }] }]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("drops items with a non-finite value, keeping the rest of the same chart", () => {
+    const input = [{ title: "Scores", unit: "", items: [{ label: "A", value: 10 }, { label: "B", value: "not a number" }] }];
+    const warnings = [];
+    const result = sanitizeChapterDataVisualizations(input, warnings);
+    expect(result).toEqual([{ type: "bar", title: "Scores", unit: "", items: [{ label: "A", value: 10 }] }]);
+  });
+
+  it("drops a whole chart entry if it has no title or no items left after filtering", () => {
+    const input = [
+      { title: "", unit: "", items: [{ label: "A", value: 1 }] },
+      { title: "Empty after filtering", unit: "", items: [{ label: "A", value: "bad" }] },
+      { title: "No items array", unit: "" },
+    ];
+    const warnings = [];
+    const result = sanitizeChapterDataVisualizations(input, warnings);
+    expect(result).toEqual([]);
+    expect(warnings.length).toBeGreaterThan(0);
+  });
+
+  it("returns an empty array for non-array/empty input", () => {
+    expect(sanitizeChapterDataVisualizations(undefined, [])).toEqual([]);
   });
 });

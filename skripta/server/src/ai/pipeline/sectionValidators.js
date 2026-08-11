@@ -139,3 +139,25 @@ export function sanitizeChapterFormulas(formulas, warnings) {
   if (dropped > 0) warnings.push(`chapter formulas: ${dropped} entr${dropped === 1 ? "y" : "ies"} with malformed LaTeX dropped.`);
   return kept;
 }
+
+// Drops any data_visualizations entry with a non-finite value or a missing
+// label/title — a NaN/undefined value would render as a broken-width bar
+// client-side, the same "one bad entry shouldn't cost the whole chapter"
+// principle sanitizeChapterFormulas/sanitizeChapterImages apply above.
+export function sanitizeChapterDataVisualizations(dataVisualizations, warnings) {
+  if (!Array.isArray(dataVisualizations) || dataVisualizations.length === 0) return [];
+  const kept = dataVisualizations
+    .filter((dv) => isNonEmptyString(dv?.title) && Array.isArray(dv?.items))
+    .map((dv) => ({
+      type: "bar",
+      title: dv.title,
+      unit: typeof dv.unit === "string" ? dv.unit : "",
+      items: dv.items
+        .filter((item) => isNonEmptyString(item?.label) && Number.isFinite(Number(item?.value)))
+        .map((item) => ({ label: item.label, value: Number(item.value) })),
+    }))
+    .filter((dv) => dv.items.length > 0);
+  const dropped = dataVisualizations.length - kept.length;
+  if (dropped > 0) warnings.push(`chapter data visualizations: ${dropped} invalid entr${dropped === 1 ? "y" : "ies"} dropped.`);
+  return kept;
+}

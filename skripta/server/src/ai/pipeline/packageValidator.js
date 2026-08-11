@@ -22,6 +22,7 @@ import {
   repairTrueFalseItem,
   sanitizeChapterImages,
   sanitizeChapterFormulas,
+  sanitizeChapterDataVisualizations,
 } from "./sectionValidators.js";
 import { logWarning } from "../../utils/logger.js";
 
@@ -63,6 +64,7 @@ function validateSummary(pkg, validIds, report, warnings) {
       ...c,
       images: sanitizeChapterImages(c.images, validIds, warnings),
       formulas: sanitizeChapterFormulas(c.formulas, warnings),
+      data_visualizations: sanitizeChapterDataVisualizations(c.data_visualizations, warnings),
     }));
   report.summary = pkg.summary.length > 0 ? { ok: true } : { ok: false, reason: "summary is missing or has no usable chapters." };
 }
