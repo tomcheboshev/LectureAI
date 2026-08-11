@@ -836,9 +836,6 @@ export default {
     chapter: {
       chapterNumber: "Chapter {n}",
       keyIdea: "Key idea",
-      easyExplanation: "Easy explanation",
-      advancedExplanation: "Advanced explanation",
-      realWorldAnalogy: "Real-world analogy",
       memoryTrick: "Remember this",
       commonMistakes: "Common mistakes",
       examTip: "Exam tip",
