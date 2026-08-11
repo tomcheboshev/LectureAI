@@ -7,7 +7,7 @@
         <div class="data-chart-track">
           <div class="data-chart-fill" :style="{ width: barWidth(item.value) + '%' }"></div>
         </div>
-        <span class="data-chart-value">{{ item.value }}{{ chart.unit }}</span>
+        <span class="data-chart-value">{{ formatValue(item.value) }}</span>
       </div>
     </div>
   </div>
@@ -28,5 +28,14 @@ const maxValue = computed(() => Math.max(...props.chart.items.map((item) => Numb
 
 function barWidth(value) {
   return Math.max(((Number(value) || 0) / maxValue.value) * 100, 2);
+}
+
+// A unit like "%" reads correctly glued to the number ("500%"); a word-based
+// unit like "million people" needs a space ("500 million people") or the two
+// visually merge into one unreadable token ("500million people").
+function formatValue(value) {
+  const unit = props.chart.unit || "";
+  const separator = unit && !unit.startsWith("%") ? " " : "";
+  return `${value}${separator}${unit}`;
 }
 </script>
