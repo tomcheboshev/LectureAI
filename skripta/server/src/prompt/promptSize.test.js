@@ -18,16 +18,10 @@ import {
 // chars. The chunk prompt is the highest-leverage target since it fires
 // once per chunk work-item, not once per generation.
 const CEILINGS = {
-  // Raised from 33978 -> 34600 for the Universal Textbook Content System's
-  // DATA_VISUALIZATION_RULES addition (data_visualizations chapter field) —
-  // measured actual length was 34559 chars; TIMELINE_RULES (added just
-  // before it) didn't push this prompt over its old ceiling on its own, but
-  // the two now compound. A deliberate, justified addition, not accidental
-  // bloat.
-  // Raised again from 34600 -> 35000 for Task 4 (Universal Textbook Content
-  // System) strengthening definition callout guidance in MARKDOWN_RULES —
-  // measured actual length was 34969 chars. Deliberate pedagogical
-  // improvement, not accidental bloat.
+  // Raised across the Universal Textbook Content System's TIMELINE_RULES,
+  // DATA_VISUALIZATION_RULES (data_visualizations chapter field), and the
+  // strengthened definition-callout guidance in MARKDOWN_RULES — measured
+  // actual length was 34969 chars, not accidental bloat.
   teaching: 35000,
   // Raised from 18000 -> 18300 for the STUDY_NOTES_REDESIGN_SPEC.md
   // structure-preservation instruction (chunkedGeneration.js now feeds
