@@ -219,6 +219,10 @@
                           <RichContent :text="x" />
                         </div>
 
+                        <div v-if="c.data_visualizations?.length" class="flex flex-col gap-4 mb-4">
+                          <DataChart v-for="(dv, dvi) in c.data_visualizations" :key="dvi" :chart="dv" />
+                        </div>
+
                         <KeyTakeaways :points="c.key_points" />
 
                         <InfoCard v-if="c.common_mistakes?.length" variant="mistake" :title="t('studyPackage.chapter.commonMistakes')" class="mb-3 mt-3">
@@ -507,6 +511,7 @@ import FormulaBlock from "../components/FormulaBlock.vue";
 import ExampleBlock from "../components/ExampleBlock.vue";
 import NumberedSteps from "../components/NumberedSteps.vue";
 import Timeline from "../components/Timeline.vue";
+import DataChart from "../components/DataChart.vue";
 import KeyTakeaways from "../components/KeyTakeaways.vue";
 import LearningPathMap from "../components/LearningPathMap.vue";
 import GenerationExperience from "../components/generation/GenerationExperience.vue";

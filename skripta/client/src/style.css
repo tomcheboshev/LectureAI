@@ -426,6 +426,23 @@ h1, h2, h3, h4 {
 .dark .formula-block-eq { color: var(--color-ink-dark); }
 .formula-block-meta { font-size: 0.85rem; color: var(--color-neutral-500); margin-top: 0.35rem; }
 .dark .formula-block-meta { color: var(--color-neutral-400); }
+/* Data visualization (data_visualizations) — DataChart.vue. A simple,
+   dependency-free horizontal bar comparison — deliberately not Chart.js
+   (see client/CLAUDE.md's performance rules on lazy-loading heavy deps only
+   when actually needed; a bar comparison needs neither canvas nor a chart
+   library). */
+.data-chart { margin: 1em 0; }
+.data-chart-title { font-size: 0.8rem; font-weight: 700; color: var(--color-neutral-500); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 0.6em; }
+.dark .data-chart-title { color: var(--color-neutral-400); }
+.data-chart-rows { display: flex; flex-direction: column; gap: 0.55em; }
+.data-chart-row { display: grid; grid-template-columns: minmax(5rem, 9rem) 1fr auto; align-items: center; gap: 0.75em; }
+.data-chart-label { font-size: 0.85em; color: var(--color-neutral-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dark .data-chart-label { color: var(--color-neutral-300); }
+.data-chart-track { height: 0.55em; border-radius: 999px; background: var(--color-neutral-100); overflow: hidden; }
+.dark .data-chart-track { background: color-mix(in srgb, white 8%, transparent); }
+.data-chart-fill { height: 100%; border-radius: 999px; background: linear-gradient(to right, var(--color-primary), var(--color-secondary)); transition: width 0.5s ease; }
+.data-chart-value { font-family: var(--font-mono); font-size: 0.8em; font-weight: 600; color: var(--color-neutral-600); white-space: nowrap; }
+.dark .data-chart-value { color: var(--color-neutral-300); }
 .rich-content-block .rich-heading {
   font-family: var(--font-display);
   font-weight: 700;
