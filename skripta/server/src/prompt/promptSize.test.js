@@ -24,14 +24,22 @@ const CEILINGS = {
   // before it) didn't push this prompt over its old ceiling on its own, but
   // the two now compound. A deliberate, justified addition, not accidental
   // bloat.
-  teaching: 34600,
+  // Raised again from 34600 -> 35000 for Task 4 (Universal Textbook Content
+  // System) strengthening definition callout guidance in MARKDOWN_RULES —
+  // measured actual length was 34969 chars. Deliberate pedagogical
+  // improvement, not accidental bloat.
+  teaching: 35000,
   // Raised from 18000 -> 18300 for the STUDY_NOTES_REDESIGN_SPEC.md
   // structure-preservation instruction (chunkedGeneration.js now feeds
   // detected "### <title>" section markers into this prompt when a
   // StructuredLecture's layout detection succeeded, and the model needs to
   // be told to preserve rather than reinvent them) — a deliberate, small,
   // justified addition, not accidental bloat.
-  chunk: 18300,
+  // Raised again from 18300 -> 18350 for Task 4 (Universal Textbook Content
+  // System) strengthening definition callout guidance in MARKDOWN_RULES_COMPACT
+  // — measured actual length was 18313 chars. Deliberate pedagogical
+  // improvement, not accidental bloat.
+  chunk: 18350,
   teachingSynthesis: 11000,
   assessmentSynthesis: 15700,
 };
