@@ -16,6 +16,9 @@ export const CHAPTER_CORE_FIELDS = `"topic_title": "String",
         { "name": "String", "formula": "String (Escaped LaTeX)", "variables": "String", "when_to_use": "String", "example": "String (fully worked, step-by-step numeric computation — not just the final answer)" }
       ],
       "algorithms_or_processes": ["String (Step-by-step sequential breakdowns)"],
+      "timeline_events": [
+        { "period": "String (a date, date range, or era as stated or clearly implied by the source — e.g. \\"July 14, 1789\\", \\"May 1789\\", \\"18th century\\". Never invented.)", "title": "String (short label for this event)", "description": "String (what happened and why it matters to this chapter's narrative, 1-3 sentences)" }
+      ],
       "diagrams_or_tables_explained": [
         "String (If an automaton/machine is described, provide a markdown transition table AND a clean valid Mermaid.js graph code block wrapped in \`\`\`mermaid so the web app can render it visually)"
       ],

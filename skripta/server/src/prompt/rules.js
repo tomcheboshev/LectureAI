@@ -70,6 +70,12 @@ When a diagram would genuinely help a student understand THIS chapter's structur
 export const DIAGRAM_RULES_COMPACT = `### DIAGRAMS & VISUALIZATIONS
 When a diagram genuinely helps show THIS chapter's structure (automata, trees/graphs, state machines, UML, sequence diagrams, ER diagrams, architecture/pipelines), embed valid **Mermaid.js** syntax (\`\`\`mermaid) in "diagrams_or_tables_explained" — \`graph\`/\`flowchart\` for trees/graphs/architecture, \`stateDiagram-v2\` for automata/state machines, \`classDiagram\` for UML, \`sequenceDiagram\` for sequences, \`erDiagram\` for DB relationships. Never force a diagram onto content with no structural shape (history/literature/business-theory) — use a Markdown table for ordinary tabular/comparison data instead.`;
 
+export const TIMELINE_RULES = `### TIMELINE EVENTS
+Populate a chapter's \`timeline_events\` array ONLY when its content is fundamentally a chronological sequence of dated real-world events — a historical narrative, a company/product/discovery timeline, or similar — where the actual dates or periods carry meaning a student needs. For a genuine step-by-step procedure, algorithm, derivation, or method (even one with sequential stages), use \`algorithms_or_processes\` instead, not \`timeline_events\` — the two are not interchangeable. Most chapters, across most subjects, will have an empty \`timeline_events\` array; that is correct, not a gap to fill. When you do populate it: \`period\` is the actual date/date-range/era as stated or clearly implied by the source (never invented or estimated beyond what the material supports); \`title\` is a short label for the event; \`description\` is 1-3 sentences on what happened and why it matters to the chapter's narrative. List events in chronological order.`;
+
+export const TIMELINE_RULES_COMPACT = `### TIMELINE EVENTS
+\`timeline_events\` — only for a chapter that's fundamentally a chronological sequence of dated real-world events (history, a product/discovery timeline); use \`algorithms_or_processes\` instead for step-by-step procedures/algorithms. Empty \`[]\` for most chapters. Each entry: \`period\` (real date/era from the source, never invented), \`title\`, \`description\` (1-3 sentences), listed in chronological order.`;
+
 // Runs first, silently, before any content is written. Downstream rules
 // (CODE_PLAYGROUND_RULE, ADAPTIVE_PRACTICE_RULE, DIAGRAM_RULES) all key off
 // this same classification. Only included in the TEACHING/TEACHING-synthesis
