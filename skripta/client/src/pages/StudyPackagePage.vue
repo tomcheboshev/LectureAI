@@ -189,6 +189,8 @@
                           <FormulaBlock v-for="(f, fi) in c.formulas" :key="fi" :formula="f" />
                         </div>
 
+                        <Timeline :events="c.timeline_events" />
+
                         <NumberedSteps :steps="c.algorithms_or_processes" />
 
                         <p v-for="x in c.code_explained" :key="x" class="text-sm font-mono text-slate-500 dark:text-slate-400 mb-2 leading-relaxed rich-content-block">
@@ -504,6 +506,7 @@ import ChapterHeader from "../components/ChapterHeader.vue";
 import FormulaBlock from "../components/FormulaBlock.vue";
 import ExampleBlock from "../components/ExampleBlock.vue";
 import NumberedSteps from "../components/NumberedSteps.vue";
+import Timeline from "../components/Timeline.vue";
 import KeyTakeaways from "../components/KeyTakeaways.vue";
 import LearningPathMap from "../components/LearningPathMap.vue";
 import GenerationExperience from "../components/generation/GenerationExperience.vue";

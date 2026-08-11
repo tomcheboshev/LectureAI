@@ -499,6 +499,32 @@ mark.hl {
 }
 .numbered-steps-text { font-family: var(--font-mono); font-size: 0.9em; }
 
+/* Timeline (timeline_events) — Timeline.vue. Reuses the same vertical-line-
+   plus-dot visual language StudyPackagePage.vue already uses to group
+   chapters by source, applied one level deeper to a chapter's own
+   chronological event sequence. */
+.timeline { list-style: none; padding: 0; margin: 0.8em 0; }
+.timeline-item { position: relative; padding-left: 1.4em; padding-bottom: 1.1em; }
+.timeline-item:last-child { padding-bottom: 0; }
+.timeline-item::before {
+  content: ""; position: absolute; left: 0.28em; top: 1.3em; bottom: -0.2em; width: 1px;
+  background: var(--color-neutral-200);
+}
+.timeline-item:last-child::before { display: none; }
+.dark .timeline-item::before { background: var(--color-border-dark); }
+.timeline-dot {
+  position: absolute; left: 0; top: 0.35em; width: 0.6em; height: 0.6em; border-radius: 999px;
+  background: var(--color-primary);
+}
+.timeline-period {
+  display: block; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-neutral-500); margin-bottom: 0.2em;
+}
+.dark .timeline-period { color: var(--color-neutral-400); }
+.timeline-title { font-family: var(--font-display); font-weight: 700; font-size: 0.95em; margin: 0 0 0.2em; }
+.timeline-desc { font-size: 0.9em; line-height: 1.6; color: var(--color-neutral-600); margin: 0; }
+.dark .timeline-desc { color: var(--color-neutral-300); }
+
 /* Key takeaways (key_points) — KeyTakeaways.vue. Previously a plain, undifferentiated <ul>; a chapter's
    single most exam-critical list now gets a distinct closing treatment: a hairline top rule (not a
    box), a label, and check-mark markers instead of bullets. */
