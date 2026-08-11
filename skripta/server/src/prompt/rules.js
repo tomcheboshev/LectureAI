@@ -191,21 +191,18 @@ export const DEEP_COMPREHENSION_RULE = `**Deep Comprehension over Rote Memorizat
 
 export const CHAPTER_LENGTH_RULE = `**Chapter length calibration (textbook depth, not summary depth):** \`description\` (per chapter) is 200-450 words of genuine multi-paragraph teaching prose — enough room to actually move through intuition, formal mechanics, and how it connects to a concrete example, not a single compressed paragraph gesturing at the topic. If a chapter feels thin at 200 words, that is a signal the chapter's scope is too broad — split it into two chapters rather than writing a thin one. Do not pad any field with filler, throat-clearing, or restated question text to hit these numbers. **A \`description\` over ~180 words MUST include a \`##\`/\`###\` sub-heading or a list** — never one unbroken wall of prose; that is a formatting failure regardless of content accuracy.`;
 
-// The "premium study notes" fields (key_idea/easy_explanation/advanced_explanation/
-// real_world_analogy/memory_trick/common_mistakes/exam_tip on every chapter) are
-// what separates this from a plain AI summary — but each is deliberately short
-// (one sentence to a few), so the added richness doesn't blow up output size or
-// generation time. Optional fields (advanced_explanation/real_world_analogy/
-// memory_trick/exam_tip) should still be filled in whenever a genuine one
-// exists — leave "" only when nothing authentic fits, never as a shortcut.
-// These are plain empty strings, never the JSON literal null (see
-// OUTPUT_REQUIREMENTS) — a class of value the frontend and JSON.parse both
-// handle more predictably than a nullable field.
-export const PREMIUM_ENRICHMENT_RULE = `**Premium enrichment fields (every chapter):** \`key_idea\` is the one sentence a student should remember even if they forget everything else — make it punchy and specific, not a generic restatement of the title. \`easy_explanation\` uses zero jargon, as if explaining to a smart friend outside the field. \`advanced_explanation\` adds real depth (an edge case, a connection to more advanced material) beyond \`description\` — not a rephrasing of it. \`real_world_analogy\` and \`memory_trick\` should be genuinely vivid and specific to this exact content, never generic ("it's like a system that organizes things") — write \`""\` rather than force a weak one. \`common_mistakes\` names real, specific traps (0-3 items, empty array if none apply) — not vague cautions. \`exam_tip\` names an actual testable pattern for this topic, or \`""\` if this material isn't typically assessed directly. An honestly empty field beats a fabricated weak one, every time — but this is not a license to skip a whole section you find difficult, only to leave one specific field blank when nothing authentic genuinely fits it.`;
+// The "premium study notes" fields (key_idea/memory_trick/common_mistakes/exam_tip on every chapter) are
+// what separates this from a plain AI summary — but each is deliberately short (one sentence to a few), so
+// the added richness doesn't blow up output size or generation time. Optional fields (memory_trick/exam_tip)
+// should still be filled in whenever a genuine one exists — leave "" only when nothing authentic fits,
+// never as a shortcut. These are plain empty strings, never the JSON literal null (see
+// OUTPUT_REQUIREMENTS) — a class of value the frontend and JSON.parse both handle more predictably than a
+// nullable field.
+export const PREMIUM_ENRICHMENT_RULE = `**Premium enrichment fields (every chapter):** \`key_idea\` is the one sentence a student should remember even if they forget everything else — make it punchy and specific, not a generic restatement of the title. \`memory_trick\` should be genuinely vivid and specific to this exact content, never generic ("it's like a system that organizes things") — write \`""\` rather than force a weak one. \`common_mistakes\` names real, specific traps (0-3 items, empty array if none apply) — not vague cautions. \`exam_tip\` names an actual testable pattern for this topic, or \`""\` if this material isn't typically assessed directly. An honestly empty field beats a fabricated weak one, every time — but this is not a license to skip a whole section you find difficult, only to leave one specific field blank when nothing authentic genuinely fits it.`;
 
 // Compact: same per-field requirements and the same "honest empty beats
 // fabricated weak" principle, condensed from full sentences to clauses.
-export const PREMIUM_ENRICHMENT_RULE_COMPACT = `**Premium fields (every chapter):** \`key_idea\` — the one sentence to remember, punchy and specific, not a title restatement. \`easy_explanation\` — zero jargon. \`advanced_explanation\` — real added depth beyond \`description\`, not a rephrase. \`real_world_analogy\`/\`memory_trick\` — vivid and specific to this content, or \`""\` if nothing genuinely fits (never generic/forced). \`common_mistakes\` — 0-3 real specific traps, else \`[]\`. \`exam_tip\` — an actual testable pattern, or \`""\`. An honest empty field beats a fabricated weak one.`;
+export const PREMIUM_ENRICHMENT_RULE_COMPACT = `**Premium fields (every chapter):** \`key_idea\` — the one sentence to remember, punchy and specific, not a title restatement. \`memory_trick\` — vivid and specific to this content, or \`""\` if nothing genuinely fits (never generic/forced). \`common_mistakes\` — 0-3 real specific traps, else \`[]\`. \`exam_tip\` — an actual testable pattern, or \`""\`. An honest empty field beats a fabricated weak one.`;
 
 export const CONTENT_LENGTH_RULE = `**Content length calibration:** \`definition\` (core concept) is 2-4 sentences: the precise definition, then the one distinction students most often get wrong. \`explanation\` (quiz/true-false) is 3-5 sentences and must say why the correct answer is right AND why the main distractor(s) are wrong. \`solution\` (practice task) is as long as the derivation genuinely requires, fully worked, not truncated for brevity. Do not pad any field with filler to hit these numbers.`;
 
