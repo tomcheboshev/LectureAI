@@ -27,7 +27,7 @@
     "mammoth": "^1.12.0",
     "mongoose": "^8.9.0",
     "multer": "^2.2.0",
-    "officeparser": "^7.2.3",
+    "officeparser": "^7.5.1",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "5.4.296",
     "pino": "^10.3.1",
